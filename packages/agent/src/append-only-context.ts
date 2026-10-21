@@ -17,6 +17,7 @@
 import type { AgentTool } from "./types";
 import type { Context, Message, Tool } from "@oh-my-pi/pi-ai";
 import { toolWireSchema } from "@oh-my-pi/pi-ai";
+import type { Dialect } from "@oh-my-pi/pi-ai/dialect";
 import { normalizeTools } from "./agent-loop";
 import type { InheritedToolDescriptions } from "./inherited-tool-descriptions";
 import { messageEstimateVersion } from "./compaction/message-cache";
@@ -85,6 +86,7 @@ export interface BuildOptions {
 	intentTracing: boolean;
 	/** Schema description of the injected `i` field (must match agent-loop's normalizeTools). */
 	intentDescription?: string;
+	exampleDialect?: Dialect;
 	/** Strip tool descriptions from the provider-bound specs (must match normalizeTools). */
 	pruneToolDescriptions?: boolean;
 	/** A fork's owner-worded descriptions (must match normalizeTools). */
@@ -142,6 +144,7 @@ export class StablePrefix {
 	#lastToolKey: readonly string[] | undefined;
 	#lastIntentTracing: boolean | undefined;
 	#lastIntentDescription: string | undefined;
+	#lastExampleDialect: Dialect | undefined;
 	#lastPruneToolDescriptions: boolean | undefined;
 	#lastInheritedToolDescriptions: InheritedToolDescriptions | undefined;
 
@@ -174,6 +177,7 @@ export class StablePrefix {
 		if (
 			this.#lastIntentTracing !== options.intentTracing ||
 			this.#lastIntentDescription !== options.intentDescription ||
+			this.#lastExampleDialect !== options.exampleDialect ||
 			this.#lastPruneToolDescriptions !== options.pruneToolDescriptions ||
 			this.#lastInheritedToolDescriptions !== options.inheritedToolDescriptions
 		) {
@@ -206,6 +210,7 @@ export class StablePrefix {
 		this.#lastPromptSegments = [...context.systemPrompt];
 		this.#lastIntentTracing = options.intentTracing;
 		this.#lastIntentDescription = options.intentDescription;
+		this.#lastExampleDialect = options.exampleDialect;
 		this.#lastPruneToolDescriptions = options.pruneToolDescriptions;
 		this.#lastInheritedToolDescriptions = options.inheritedToolDescriptions;
 		this.#lastToolKey = renderedToolKeys;
@@ -217,6 +222,7 @@ export class StablePrefix {
 		this.#lastPromptSegments = undefined;
 		this.#lastToolKey = undefined;
 		this.#lastIntentTracing = undefined;
+		this.#lastExampleDialect = undefined;
 		this.#lastPruneToolDescriptions = undefined;
 		this.#lastInheritedToolDescriptions = undefined;
 	}
@@ -529,6 +535,7 @@ function computeFingerprint(systemPrompt: string[], tools: Tool[], options: Buil
 			s: systemPrompt,
 			t: tools.map(wireToolFields),
 			i: options.intentTracing,
+			ex: options.exampleDialect,
 			pd: options.pruneToolDescriptions,
 		}),
 	);

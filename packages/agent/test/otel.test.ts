@@ -38,8 +38,6 @@ const exporter = new InMemorySpanExporter();
 let provider: TracerProvider;
 
 beforeAll(() => {
-	trace.disable();
-	context.disable();
 	context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
 	provider = new TracerProvider({ spanProcessors: [new SimpleSpanProcessor({ exporter })] });
 	trace.setGlobalTracerProvider(provider);
@@ -52,7 +50,6 @@ afterEach(() => {
 afterAll(async () => {
 	await provider.shutdown();
 	context.disable();
-	trace.disable();
 });
 
 const convertToLlm = (messages: AgentMessage[]): Message[] =>
