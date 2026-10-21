@@ -79,6 +79,12 @@ export interface SearchParams {
 	 * caller's agent session when available; otherwise omit.
 	 */
 	sessionId?: string;
+	/** How to handle CAPTCHA: "wait" pauses for manual solve, "error" throws immediately. */
+	captchaBehavior?: "error" | "wait";
+	/** Seconds to wait for CAPTCHA solve before falling back (only when behavior is "wait"). */
+	captchaTimeout?: number;
+	/** Callback for progress updates (e.g. CAPTCHA countdown). */
+	onUpdate?: (message: string) => void;
 }
 
 /** Base class for web search providers. */
