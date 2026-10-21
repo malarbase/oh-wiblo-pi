@@ -677,6 +677,8 @@ export interface InteractiveModeContext {
 	todoExpanded: boolean;
 	planModeEnabled: boolean;
 	vibeModeEnabled: boolean;
+	askModeEnabled: boolean;
+	debugModeEnabled: boolean;
 	goalModeEnabled: boolean;
 	goalModePaused: boolean;
 	loopModeEnabled: boolean;
@@ -1189,6 +1191,8 @@ export interface InteractiveModeContext {
 	setToolsExpanded(expanded: boolean): void;
 	toggleThinkingBlockVisibility(): void;
 	cycleAgentMode(): Promise<void>;
+	openExternalEditor(): void;
+	registerExtensionShortcuts(): void;
 	handlePlanModeCommand(
 		initialPrompt?: string,
 		input?: Pick<SubmittedUserInput, "richText" | "images" | "imageLinks">,
@@ -1205,6 +1209,12 @@ export interface InteractiveModeContext {
 		rest?: string,
 		input?: Pick<SubmittedUserInput, "richText" | "images" | "imageLinks">,
 	): Promise<boolean>;
+	handlePlanRunCommand(filePath?: string): Promise<void>;
+	handlePlanListCommand(): Promise<void>;
+	handlePlanLoadCommand(filePath: string): Promise<void>;
+	handleSwitchModeTool(details: unknown): Promise<void>;
+	handleAskModeCommand(): Promise<void>;
+	handleDebugModeCommand(): Promise<void>;
 	/** True while `/guided-goal` is interviewing the user and no goal record exists yet. */
 	isGuidedGoalInterviewActive(): boolean;
 	handleLoopCommand(args?: string): Promise<string | undefined>;

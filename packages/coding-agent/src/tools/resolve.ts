@@ -14,10 +14,7 @@ import {
 	type ResolveDetails,
 	type ResolveInvocation,
 } from "./details/resolve";
-import { earlierCalls, everyCall } from "./earlier-calls";
-import { createReportIssueTool, isAutoQaEnabled } from "./report-tool-issue";
-import { toolCommandCallName, toolCommandDispatches } from "./tool-commands";
-import { ToolError } from "./tool-errors";
+export { type ResolveDetails };
 
 /** Model-visible banner on a staged preview: its diff matches applied-edit output, so without it the model reads the change as applied. */
 export const PREVIEW_PENDING_NOTICE =
@@ -103,12 +100,12 @@ export function queueResolveHandler(session: ToolSession, options: StagedAction)
 	const onInvoked = async (input: unknown): Promise<AgentToolResult<ResolveDetails>> => {
 		const invocation = isRecord(input) ? parseResolveInvocation(input) : undefined;
 		if (!invocation) throw new ToolError("Invalid resolution: expected an action and a reason.");
-		const { action, reason } = invocation;
-		let result: AgentToolResult<unknown> | undefined;
-		if (action === "apply") {
-			try {
-				result = await options.apply(reason);
-			} catch (error) {
+		const result = await runResolveInvocation(invocation, {
+			sourceToolName,
+			label,
+			apply: options.apply,
+			reject: options.reject,
+			onApplyError: () => {
 				// Keep the preview pending under the SAME id so the model can reject or fix-and-retry
 				// (e.g. overlapping ast_edit replacements); the rethrow skips the removal below.
 				try {
@@ -116,19 +113,11 @@ export function queueResolveHandler(session: ToolSession, options: StagedAction)
 				} catch {
 					// Requeue failure must not mask the original apply failure.
 				}
-				if (error instanceof ToolError) throw error;
-				throw new ToolError(`Apply failed: ${errorMessage(error)}`);
-			}
-		} else {
-			result = await options.reject?.(reason);
-		}
-		// Resolved: consume the staged action exactly once.
+			},
+		});
+		// Resolved (apply succeeded, or discard): consume the staged action exactly once.
 		queue.removePendingInvoker(id);
-		const details: ResolveDetails = { action, reason, sourceToolName, label };
-		if (result == null)
-			return { content: [{ type: "text", text: `Discarded: ${label}. Reason: ${reason}` }], details };
-		const sourceResult = result.details != null ? { sourceResultDetails: result.details } : {};
-		return { ...result, details: { ...details, ...sourceResult } };
+		return result;
 	};
 	queue.registerPendingInvoker(id, sourceToolName, onInvoked);
 }
@@ -156,6 +145,68 @@ export function buildResolveUnsatisfiedNotice(toolCall: ToolCallLike, sourceTool
 	const invokedCommand = toolCommandCallName(toolCall);
 	const vars = { toolName: sourceToolName, transportToolName: toolCall.name, invokedCommand };
 	return prompt.render(resolveUnsatisfiedPrompt, vars).trim();
+}
+
+/**
+ * Invocation runner for queued pending-preview handlers. Discriminates on
+ * action, routes through the caller's apply/reject, and wraps the resulting
+ * tool payload with `ResolveDetails` so the renderer and event-controller see
+ * a consistent shape.
+ */
+export async function runResolveInvocation(
+	params: ResolveInvocation,
+	options: {
+		sourceToolName: string;
+		label: string;
+		apply(reason: string): Promise<AgentToolResult<unknown>>;
+		reject?(reason: string): Promise<AgentToolResult<unknown> | undefined>;
+		/** Invoked synchronously when `apply()` throws, before the error is rethrown. */
+		onApplyError?(error: unknown): void;
+	},
+): Promise<AgentToolResult<ResolveDetails>> {
+	const baseDetails: ResolveDetails = {
+		action: params.action,
+		reason: params.reason,
+		sourceToolName: options.sourceToolName,
+		label: options.label,
+	};
+	if (params.action === "apply") {
+		let result: AgentToolResult<unknown>;
+		try {
+			result = await options.apply(params.reason);
+		} catch (error) {
+			try {
+				options.onApplyError?.(error);
+			} catch {
+				// Requeue hook must not mask the original apply failure.
+			}
+			if (error instanceof ToolError) throw error;
+			throw new ToolError(`Apply failed: ${errorMessage(error)}`);
+		}
+		return {
+			...result,
+			details: {
+				...baseDetails,
+				...(result.details != null ? { sourceResultDetails: result.details } : {}),
+			},
+		};
+	}
+	if (options.reject != null) {
+		const result = await options.reject(params.reason);
+		if (result != null) {
+			return {
+				...result,
+				details: {
+					...baseDetails,
+					...(result.details != null ? { sourceResultDetails: result.details } : {}),
+				},
+			};
+		}
+	}
+	return {
+		content: [{ type: "text" as const, text: `Discarded: ${options.label}. Reason: ${params.reason}` }],
+		details: baseDetails,
+	};
 }
 
 function isAgentToolResult(value: unknown): value is AgentToolResult<unknown> {
