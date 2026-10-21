@@ -26,6 +26,20 @@ import {
 } from "../../session/messages";
 import { detectCacheInvalidation } from "../../session/transcript/cache-invalidation-marker";
 import { assistantMessageLinkTargets, refreshAssistantMessageLinkTargets } from "../../session/transcript/link-targets";
+import { formatApprovalPrompt, resolveApproval, sessionApprovalScope } from "../../tools/approval";
+import { getApprovalGrants } from "../../tools/approval-cache";
+import { recoverAskQuestions } from "../../tools/ask";
+import { previewLine, PREVIEW_LIMITS, TRUNCATE_LENGTHS } from "@oh-my-pi/pi-tui/render/render-utils";
+import { PROPOSE_DEVICE_NAME } from "@oh-my-pi/pi-tui/tools/resolve";
+import { type ResolveDetails, writeDeviceDispatch } from "../../tools/resolve";
+import type { SwitchModeDetails } from "../../tools/switch-mode";
+import type { AskFollowupDetails } from "../../tools/ask-followup-question";
+import { nextActionableTask } from "../../tools/todo";
+import { SpeechEnhancer } from "../../tts/speech-enhancer";
+import { vocalizer } from "../../tts/vocalizer";
+import { canonicalizeMessage } from "@oh-my-pi/pi-tui/chat/thinking-display";
+import { type RunStatus, setRunStatus } from "../../utils/run-status";
+import { setTerminalTitleState } from "../../utils/title-generator";
 import {
 	groupedReadUsageCallIds,
 	readArgsCollapseIntoGroup,
@@ -195,6 +209,8 @@ function planApprovalDetails(value: unknown): PlanApprovalDetails | undefined {
 			planFilePath: value.planFilePath,
 			title: value.title,
 			planExists: value.planExists,
+			...(typeof value.finalPlanFilePath === "string"
+				? { finalPlanFilePath: value.finalPlanFilePath } : {}),
 		};
 	}
 	return undefined;
@@ -3022,6 +3038,30 @@ export class EventController {
 					error: err instanceof Error ? err.message : String(err),
 				});
 			});
+		}
+		if (event.toolName === "resolve" && !event.isError) {
+			const details = event.result.details as ResolveDetails | undefined;
+			if (details?.sourceToolName === "plan_approval" && details.action === "apply") {
+				const planDetails = details.sourceResultDetails as PlanApprovalDetails | undefined;
+				if (planDetails) {
+					await this.ctx.handlePlanApproval(planDetails);
+				}
+			}
+		}
+		if (event.toolName === "switch_mode" && !event.isError) {
+			const details = event.result.details as SwitchModeDetails | undefined;
+			if (details) {
+				await this.ctx.handleSwitchModeTool(details);
+			}
+		}
+		if (event.toolName === "ask_followup_question" && !event.isError) {
+			const details = event.result.details as AskFollowupDetails | undefined;
+			if (details?.selectedMode) {
+				await this.ctx.handleSwitchModeTool({
+					targetMode: details.selectedMode,
+					reason: details.reason,
+				});
+			}
 		}
 	}
 	/**
