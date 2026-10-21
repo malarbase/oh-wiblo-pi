@@ -7,7 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type } from "@oh-my-pi/omptype";
-import * as zod from "@oh-my-pi/omptype/zod";
+import * as zodModule from "@oh-my-pi/omptype/zod";
 import { getAgentDir, getProjectDir, isEnoent, logger } from "@oh-my-pi/pi-utils";
 import { getConfigDirs } from "../../config";
 
@@ -16,7 +16,8 @@ import { getCodingAgentApi } from "../host-api";
 import * as typebox from "../legacy-typebox";
 import { assertBunCanImport } from "../module-path";
 import { GreenCommand } from "./bundled/ci-green";
-import { AnnotateCommand } from "./bundled/annotate/command";
+import { AnnotateCommand } from "./bundled/annotate";
+import { InstallBinaryCommand } from "./bundled/install-binary";
 import { ReviewCommand } from "./bundled/review";
 import type {
 	CustomCommand,
@@ -178,6 +179,12 @@ function loadBundledCommands(sharedApi: CustomCommandAPI): LoadedCustomCommand[]
 		path: "bundled:annotate",
 		resolvedPath: "bundled:annotate",
 		command: new AnnotateCommand(sharedApi),
+		source: "bundled",
+	});
+	bundled.push({
+		path: "bundled:install-binary",
+		resolvedPath: "bundled:install-binary",
+		command: new InstallBinaryCommand(sharedApi),
 		source: "bundled",
 	});
 
