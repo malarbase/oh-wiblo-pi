@@ -10,10 +10,18 @@
  */
 
 /**
+ * @typedef {Object} EmbeddedAddonArchive
+ * @property {"tar.gz"} format
+ * @property {string} filename
+ * @property {string} filePath
+ */
+
+/**
  * @typedef {Object} EmbeddedAddon
  * @property {string} platformTag
  * @property {string} version
  * @property {EmbeddedAddonFile} file
+ * @property {EmbeddedAddonArchive} archive
  */
 
 /** @type {EmbeddedAddon|null} */
