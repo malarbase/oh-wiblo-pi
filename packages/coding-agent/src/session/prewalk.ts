@@ -804,7 +804,8 @@ export class PrewalkCoordinator {
 			mounted: previousMountedTools.filter(name => !isMCPToolName(name)),
 			registered: previousRegisteredTools,
 		};
-		this.#host.setPlanProposalHandler(title => this.#finalizePlanYoloProposal(title));
+		this.#planYoloProposalHandler = title => this.#finalizePlanYoloProposal(title);
+		this.#host.setPlanProposalHandler(this.#planYoloProposalHandler);
 	}
 
 	#scrubPlanNudge(liveMessages?: AgentMessage[], includeContinuation = false): void {
@@ -892,12 +893,19 @@ export class PrewalkCoordinator {
 			}
 		} catch (error) {
 			this.#host.setPlanModeState(state);
+			// Re-enabling plan mode rewires the proposal handler to the generic
+			// prepare-for-review path; put the plan-yolo finalizer back — the same
+			// instance xd://propose is holding — so a retry finalizes instead of
+			// merely validating the plan.
+			const handler = this.#planYoloProposalHandler;
+			if (handler) this.#host.setPlanProposalHandler(handler);
 			throw error;
 		}
 		this.#host.setPlanProposalHandler(null);
 		this.#planYolo = undefined;
 		this.#planYoloPreviousNonMCPPresentation = undefined;
-		await this.#host.setModelTemporary(planYolo.target, planYolo.thinkingLevel);
+		this.#planYoloProposalHandler = undefined;
+		await this.#host.setModelTemporary(planYolo.target, planYolo.thinkingLevel, { ephemeral: true });
 		this.#host.emitNotice(
 			"info",
 			`Plan-yolo: plan approved, switched to ${planYolo.target.provider}/${planYolo.target.id} to implement "${resolvedTitle}".`,

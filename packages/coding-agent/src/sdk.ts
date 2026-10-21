@@ -2381,11 +2381,32 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		taskAgents.catch(() => {});
 	}
 
-	const sessionManager =
-		options.sessionManager ??
-		(await logger.time("sessionManager", async () =>
-			SessionManager.create(cwd, await SessionManager.getDefaultSessionDirAsync(cwd, agentDir)),
-		));
+	// `session_directory` (openspec/specs/session-directory-event): fired once,
+	// before any session manager exists, against the extension result the CLI
+	// already loaded (`preloadedExtensions`) — the SDK path loads extensions
+	// later in this function, so the event never fires there. An explicit host
+	// choice (`options.sessionManager`, which is how main.ts threads
+	// `--session-dir` through) suppresses the event entirely. Among handler
+	// results the last non-empty `sessionDir` wins over the default directory.
+	let sessionManager = options.sessionManager;
+	if (!sessionManager) {
+		let sessionDir: string | undefined;
+		for (const extension of options.preloadedExtensions?.extensions ?? []) {
+			for (const handler of extension.handlers.get("session_directory") ?? []) {
+				try {
+					const result = (await handler({ type: "session_directory", cwd })) as { sessionDir?: string } | undefined;
+					if (result?.sessionDir) {
+						sessionDir = result.sessionDir;
+					}
+				} catch (error) {
+					logger.error("session_directory handler failed", { path: extension.path, error });
+				}
+			}
+		}
+		sessionManager = await logger.time("sessionManager", async () =>
+			SessionManager.create(cwd, sessionDir ?? (await SessionManager.getDefaultSessionDirAsync(cwd, agentDir))),
+		);
+	}
 	// The process agent dir's journal is resolved on every write. A session
 	// rooted in another agent dir journals its idle recaps in that dir's
 	// history.db, so they never reach the default journal or its archive.
@@ -3013,6 +3034,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 			getServiceTierByFamily: () => session?.serviceTierByFamily,
 			getImageAttachments: () => session?.getImageAttachments() ?? [],
 			getPlanModeState: () => session?.getPlanModeState(),
+			// Ask-mode read-only enforcement reads this on every tool call; without
+			// the accessor the in-tool guards silently no-op in production.
+			getAskModeState: () => session?.getAskModeState(),
 			getPlanReferencePath: () => session?.getPlanReferencePath() ?? "local://PLAN.md",
 			getGoalModeState: () => session?.getGoalModeState(),
 			getGoalRuntime: () => session?.goalRuntime,
@@ -4902,6 +4926,11 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 					appendParts.push(`### ${srvName}\n${truncated}`);
 				}
 			}
+			// Fork mode directives (ask mode) close the prompt: last position keeps
+			// the provider's cached prefix byte-stable, and a wholesale rebuild on
+			// every mode transition keeps the directive from ever going stale.
+			const modeContext = hasSession ? session?.getModeContextPrompt() : undefined;
+			if (modeContext) appendParts.push(modeContext);
 			const appendPrompt = composeAppendPrompt(appendParts, options.appendSystemPrompt);
 			// Owned/in-band tool dialects (non-native) require the full functions-
 			// namespace catalog; native tool calling lets the compact name list suffice.

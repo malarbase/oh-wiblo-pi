@@ -1,5 +1,5 @@
 /**
- * Resolve auth-broker connection configuration for the local omp client.
+ * Auth-broker config stub for owp.
  *
  * This is a thin coding-agent wrapper around the shared resolver in
  * `@oh-my-pi/pi-ai/auth-broker/discover` that preserves the process-lifetime
@@ -44,7 +44,7 @@ import type { ModelRegistry } from "../config/model-registry";
 import { combine, effectsSettings, type ScopeLike } from "../config/registry";
 import { resolveConfigValue } from "../config/resolve-config-value";
 import { Settings } from "../config/settings";
-import type { AuthStorage } from "./auth-storage";
+import { AuthStorage } from "./auth-storage";
 
 import {
 	cfgAuthAccountPolicies,
@@ -54,7 +54,7 @@ import {
 } from "../config/model-settings";
 import { cfgRetryUsageReservePct } from "./settings";
 
-export { type AuthBrokerClientConfig, getAuthBrokerTokenFilePath };
+export { type AuthBrokerClientConfig };
 
 type AuthDiscoveryOptions = Omit<DiscoverAuthStorageOptions, "agentDir" | "configValueResolver">;
 
@@ -137,33 +137,18 @@ export async function loadEffectiveAuthAccountPolicyConfig(
  */
 let cachedConfigKey: string | null = null;
 let cachedConfigPromise: Promise<AuthBrokerClientConfig | null> | null = null;
+/**
+ * Fork stub: the fork does not ship the auth-broker, so it has no token file path.
+ */
+export function getAuthBrokerTokenFilePath(): string {
+	return "";
+}
 
 /**
- * Read broker configuration. Returns null when the URL is missing
- * (broker disabled — local store is used). Throws when URL is set but no
- * token is available — the caller cannot fall back silently because the
- * user explicitly asked to use the broker.
- *
- * Successful resolutions (including "no broker configured") are memoized for
- * the process lifetime; failures are not, so a missing token can be fixed and
- * retried. Concurrent callers share one in-flight resolution.
+ * Returns null — no auth-broker configured in the fork.
  */
 export function resolveAuthBrokerConfig(): Promise<AuthBrokerClientConfig | null> {
-	const key = `${process.env.OMP_AUTH_BROKER_URL ?? ""}\u0000${process.env.OMP_AUTH_BROKER_TOKEN ?? ""}\u0000${getAgentDir()}`;
-	if (cachedConfigPromise && cachedConfigKey === key) return cachedConfigPromise;
-	const promise = resolveAuthBrokerConfigShared({
-		agentDir: getAgentDir(),
-		configValueResolver: resolveConfigValue,
-	});
-	cachedConfigKey = key;
-	cachedConfigPromise = promise;
-	promise.catch(() => {
-		if (cachedConfigPromise === promise) {
-			cachedConfigPromise = null;
-			cachedConfigKey = null;
-		}
-	});
-	return promise;
+	return Promise.resolve(null);
 }
 
 /**
@@ -341,10 +326,7 @@ export function createAuthStorageSettingsSync(
 }
 
 /**
- * Create an AuthStorage instance, using the broker when configured and falling
- * back to the local SQLite store otherwise. Delegates to the shared resolver in
- * pi-ai so the CLI, subagents, and the catalog generator all see the same
- * credentials.
+ * Create an AuthStorage instance using the local SQLite store.
  *
  * Default `agentDir` is the current configured agent directory. Interactive omp
  * fails at once when the broker is unreachable rather than hold the user for the
