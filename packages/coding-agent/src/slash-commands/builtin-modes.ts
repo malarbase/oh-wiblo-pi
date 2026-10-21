@@ -145,6 +145,8 @@ function draftModeHandler(
 		});
 }
 
+const runPlanMode = draftModeHandler((ctx, prompt, input) => ctx.handlePlanModeCommand(prompt, input))!;
+
 /** Whether the session runs on the Ultrafast tier (`ultra`) or on Fast without Ultrafast, as `/fast` and `/ultrafast` report it. */
 function speedTierEnabled(
 	session: { isUltrafastModeEnabled(): boolean; isFastModeEnabled(): boolean },
@@ -302,6 +304,11 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 		description: "Toggle plan mode (agent plans before executing)",
 		inlineHint: "[prompt]",
 		allowArgs: true,
+		subcommands: [
+			{ name: "run", description: "Run an existing approved plan file" },
+			{ name: "list", description: "List approved plan files" },
+			{ name: "load", description: "Load a specific plan file", usage: "<file>" },
+		],
 		getTuiAutocompleteDescription: runtime => {
 			if (!cfgPlanEnabled.get(runtime.ctx.settings)) return "Plan: disabled in settings";
 			if (runtime.ctx.planModeEnabled) {
@@ -311,7 +318,23 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (runtime.ctx.goalModeEnabled) return "Plan: blocked by goal mode";
 			return "Plan: off";
 		},
-		handleTui: draftModeHandler((ctx, prompt, input) => ctx.handlePlanModeCommand(prompt, input)),
+		handleTui: (command, runtime) => {
+			// Fork: /plan run|list|load dispatch into the plan-file workflow.
+			const sub = parseSubcommand(command.args ?? "");
+			if (sub.verb === "run") {
+				clearSubmittedText(runtime);
+				return runtime.ctx.handlePlanRunCommand(sub.rest);
+			}
+			if (sub.verb === "list") {
+				clearSubmittedText(runtime);
+				return runtime.ctx.handlePlanListCommand();
+			}
+			if (sub.verb === "load") {
+				clearSubmittedText(runtime);
+				return runtime.ctx.handlePlanLoadCommand(sub.rest);
+			}
+			return runPlanMode(command, runtime);
+		},
 	},
 	{
 		name: "plan-review",
