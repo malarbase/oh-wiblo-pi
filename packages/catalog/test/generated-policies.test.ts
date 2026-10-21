@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import * as path from "node:path";
 import { Effort } from "@oh-my-pi/pi-catalog/effort";
 import { calculateCost } from "@oh-my-pi/pi-catalog/models";
 import type { Api, Model, ModelSpec, Provider, Usage } from "@oh-my-pi/pi-catalog/types";
@@ -13,7 +14,7 @@ import { buildModel } from "../src/build";
 import { carriesReasoning, portableReasoningIdentity } from "../src/compat/reasoning-carry";
 import { resolveProviderModels } from "../src/model-manager";
 import { cursorModelManagerOptions } from "../src/provider-models/special";
-import { card, modelSpec } from "./helpers/tcatalog2";
+import { card, modelSpec, withTempDir } from "./helpers/tcatalog2";
 
 const [Minimal, Low, Medium, High, XHigh, Max] = [
 	Effort.Minimal,
@@ -470,14 +471,21 @@ describe("generated model policies", () => {
 	});
 
 	it("resolves documented Cursor context windows offline", async () => {
-		const resolved = await resolveProviderModels(cursorModelManagerOptions(), "offline");
-		const windows = Object.fromEntries(resolved.models.map(model => [model.id, model.contextWindow]));
-		expect(windows).toMatchObject({
-			"cursor-grok-4.5": 256_000,
-			"cursor-grok-4.6": 256_000,
-			default: 256_000,
-			"kimi-k2.7-code": 262_000,
-			"gpt-5.6-sol-fast": 272_000,
+		// An omitted cacheDbPath resolves to the real agent cache, whose open-time
+		// schema/policy migration deletes every row written under another ruleset.
+		await withTempDir(async dir => {
+			const resolved = await resolveProviderModels(
+				{ ...cursorModelManagerOptions(), cacheDbPath: path.join(dir, "models.db") },
+				"offline",
+			);
+			const windows = Object.fromEntries(resolved.models.map(model => [model.id, model.contextWindow]));
+			expect(windows).toMatchObject({
+				"cursor-grok-4.5": 256_000,
+				"cursor-grok-4.6": 256_000,
+				default: 256_000,
+				"kimi-k2.7-code": 262_000,
+				"gpt-5.6-sol-fast": 272_000,
+			});
 		});
 	});
 

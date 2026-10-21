@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, test, vi } from "bun:test";
+import * as path from "node:path";
 import { buildModel } from "@oh-my-pi/pi-catalog/build";
 import { Effort } from "@oh-my-pi/pi-catalog/effort";
 import { createModelManager } from "@oh-my-pi/pi-catalog/model-manager";
 import * as modelsModule from "@oh-my-pi/pi-catalog/models";
 import { yoloAutoModelManagerOptions } from "@oh-my-pi/pi-catalog/provider-models/openai-compat";
-import { discoverById, listFetch, spec } from "./helpers/ucatalog2";
+import { discoverById, listFetch, spec, withTempDir } from "./helpers/ucatalog2";
 
 const FREE = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 // Provider-wide: flat-rate, and the documented surface rejects `store` and the developer role.
@@ -50,12 +51,17 @@ describe("Yolo-Auto provider discovery", () => {
 	test("prunes the bundled id when a live catalog omits it, keeping the flat-rate surface on reference-less ids", async () => {
 		// A provider-side retirement must not leave the bundled seed selectable; generic compat defaults would
 		// otherwise resolve `supportsStore: true`, which the endpoint rejects.
-		const manager = createModelManager(
-			yoloAutoModelManagerOptions({ apiKey: "k", fetch: listFetch([{ id: "live-only" }]).fetch }),
-		);
-		const { models } = await manager.refresh("online");
-		expect(models).toMatchObject([{ id: "live-only", ...FLAT_RATE_SURFACE }]);
-		expect(models).toHaveLength(1);
+		// Isolate the cache: the default path is the real agent cache, whose
+		// open-time migration deletes rows written under a different ruleset.
+		await withTempDir(async dir => {
+			const manager = createModelManager({
+				...yoloAutoModelManagerOptions({ apiKey: "k", fetch: listFetch([{ id: "live-only" }]).fetch }),
+				cacheDbPath: path.join(dir, "models.db"),
+			});
+			const { models } = await manager.refresh("online");
+			expect(models).toMatchObject([{ id: "live-only", ...FLAT_RATE_SURFACE }]);
+			expect(models).toHaveLength(1);
+		});
 	});
 
 	test("prefers curated metadata over a stale previous bundle", async () => {
