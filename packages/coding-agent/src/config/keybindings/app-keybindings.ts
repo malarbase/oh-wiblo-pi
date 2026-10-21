@@ -68,6 +68,7 @@ interface AppKeybindings {
 	"app.tree.previousBranch": true;
 	"app.tree.nextBranch": true;
 	"app.tree.graph": true;
+	"app.mode.cycle": true;
 	"app.plan.toggle": true;
 	"app.history.search": true;
 	"app.links.hint": true;
@@ -353,6 +354,10 @@ export const KEYBINDINGS = {
 	"app.tree.graph": {
 		defaultKeys: "alt+b",
 		description: "Swap /tree between its branch graph and its entry list",
+	},
+	"app.mode.cycle": {
+		defaultKeys: "alt+k",
+		description: "Cycle agent mode (ask -> debug -> plan -> agent)",
 	},
 	"app.plan.toggle": {
 		defaultKeys: "alt+shift+p",

@@ -854,6 +854,8 @@ export class InputController {
 	#customKeyHandler(key: KeyEvent): (() => void) | undefined {
 		const km = this.ctx.keybindings;
 		const actions: [Keybinding, () => void][] = [
+			// alt+k is also the resume-picker pin default on a different surface.
+			["app.mode.cycle", () => void this.ctx.cycleAgentMode()],
 			["app.plan.toggle", () => void this.ctx.handlePlanModeCommand()],
 			["app.session.new", () => void this.ctx.handleNewCommand()],
 			["app.session.tree", () => void this.ctx.showTreeSelector()],
@@ -1319,6 +1321,7 @@ export class InputController {
 		) {
 			this.ctx.updateEditorBorderColor();
 		}
+
 	}
 
 	#handleFocusedLeftTap(): void {
