@@ -56,7 +56,15 @@ import { streamKimi } from "./providers/kimi";
 import type { KiroOptions } from "./providers/kiro/stream";
 import type { OllamaChatOptions } from "./providers/ollama";
 import type { OpenAICompletionsOptions } from "./providers/openai-completions";
-import { streamPiNative } from "./providers/pi-native-client";
+// pi-native-client removed — not used by fork
+// Heavy provider stream functions are imported lazily via register-builtins,
+// which wraps each provider module in a dynamic import. This keeps the
+// AWS SDK, google-auth-library, @google/genai, and
+// other provider SDKs out of the CLI startup parse graph. The
+// gitlab-duo / kimi / synthetic providers stay eager because their modules
+// export routing predicates (isGitLabDuoModel, isKimiModel, isSyntheticModel)
+// that must be callable synchronously before streaming begins, and their
+// modules are thin wrappers with no heavy SDK dependencies.
 import { streamSynthetic } from "./providers/synthetic";
 import {
 	streamAnthropic,
@@ -1001,36 +1009,7 @@ function streamSimpleDispatch<TApi extends Api>(
 	context: Context,
 	requestOptions: SimpleStreamOptions,
 ): AssistantMessageEventStream {
-	// Pi-native transport short-circuits the per-provider dispatch entirely:
-	// the gateway resolves provider + credential server-side, so we don't
-	// need an `apiKey` from `getEnvApiKey` here — `options.apiKey` carries
-	// the gateway bearer instead. Comes BEFORE the custom-API check so
-	// extension-registered APIs can't accidentally override a configured
-	// pi-native transport.
-	if (model.transport === "pi-native") {
-		return withProviderInFlightLimit(model, requestOptions, () => {
-			const nativeOptions =
-				model.api === "bedrock-converse-stream"
-					? {
-							...requestOptions,
-							guardrailIdentifier: model.guardrailIdentifier ?? requestOptions.guardrailIdentifier,
-							guardrailVersion: model.guardrailVersion ?? requestOptions.guardrailVersion,
-							guardrailTrace: model.guardrailTrace ?? requestOptions.guardrailTrace,
-							// The model itself never crosses the wire — the client sends only
-							// `modelId` and the gateway resolves its own model — so the model's
-							// tags must be flattened in here or they are lost entirely. Per-call
-							// entries win per key; the merged map then wins per key over the
-							// gateway-resolved model's own tags in its `streamBedrock`.
-							requestMetadata:
-								model.requestMetadata || requestOptions.requestMetadata
-									? { ...model.requestMetadata, ...requestOptions.requestMetadata }
-									: undefined,
-							headers: forwardBedrockUserAgent(model.headers, requestOptions.headers),
-						}
-					: requestOptions;
-			return streamPiNative(model, context, nativeOptions);
-		});
-	}
+	// pi-native transport removed — not used by fork
 
 	// A hooked provider keeps its api's option mapping; stream() then hands the request to the hook.
 	if (getProviderHooks(model.provider)?.stream) {
