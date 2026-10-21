@@ -32,6 +32,7 @@ import "./codex";
 import "./opencode";
 import "./mcp-json";
 import "./omp-plugins";
+import "./pi";
 import "./skillshare";
 import "./ssh";
 import "./ssh-config";
