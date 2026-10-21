@@ -42,11 +42,17 @@ import {
 	MAX_WEB_SEARCH_TIMEOUT_SECONDS,
 	SearchProviderError,
 	type SearchFailureDetail,
+	type SearchProviderId,
 	type SearchResponse,
 	type SearchResultDetails,
 } from "./types";
 
-import { cfgProvidersWebKeyless, cfgProvidersWebSearchTimeoutSeconds } from "../../session/settings";
+import {
+	cfgProvidersWebKeyless,
+	cfgProvidersWebSearchCaptchaBehavior,
+	cfgProvidersWebSearchCaptchaTimeout,
+	cfgProvidersWebSearchTimeoutSeconds,
+} from "../../session/settings";
 
 /** Web search tool parameters schema */
 export const webSearchSchema = type({
@@ -312,7 +318,7 @@ async function executeSearch(
 
 	let captchaBehavior: "error" | "wait" = "wait";
 	try {
-		const configuredBehavior = activeSettings.get("providers.webSearchCaptchaBehavior");
+		const configuredBehavior = cfgProvidersWebSearchCaptchaBehavior.get(activeSettings);
 		if (configuredBehavior === "error" || configuredBehavior === "wait") {
 			captchaBehavior = configuredBehavior;
 		}
@@ -322,8 +328,8 @@ async function executeSearch(
 
 	let captchaTimeout = 90;
 	try {
-		const configuredTimeout = activeSettings.get("providers.webSearchCaptchaTimeout");
-		if (typeof configuredTimeout === "number" && Number.isFinite(configuredTimeout)) {
+		const configuredTimeout = cfgProvidersWebSearchCaptchaTimeout.get(activeSettings);
+		if (Number.isFinite(configuredTimeout) && configuredTimeout >= 10) {
 			captchaTimeout = Math.min(Math.max(configuredTimeout, 10), 300);
 		}
 	} catch {
@@ -355,6 +361,7 @@ async function executeSearch(
 		}
 		let provider: SearchProvider | undefined;
 		const candidateMeta = { id: candidate.model.id, label: candidate.model.name };
+		const model = candidate.model;
 		lastProvider = candidateMeta;
 		const engineKey = `${candidate.model.provider}/${candidate.model.id}`;
 		const cooldownEnds = rateLimitedUntil.get(engineKey);
@@ -370,7 +377,6 @@ async function executeSearch(
 			rateLimitedUntil.delete(engineKey);
 		}
 		try {
-			const model = candidate.model;
 			if (isHostedPlaceholder(model)) {
 				if (!candidate.explicit) continue;
 				throw new Error("The session model has no web search grounding.");
@@ -516,7 +522,11 @@ async function executeSearch(
 			// provider. The user chose this provider for a reason and deserves
 			// to know it failed rather than seeing results from a different one.
 			if (candidate.explicit) {
-				throw error instanceof Error ? error : new SearchProviderError(provider?.id ?? model.id, String(error));
+				// `model.id` may be a fork engine or a non-engine candidate (e.g.
+				// `web/hosted`); old fork code passed it through as the error's
+				// provider id, so keep that value and assert the registry union.
+				const failedProvider = provider?.id ?? (model.id as SearchProviderId);
+				throw error instanceof Error ? error : new SearchProviderError(failedProvider, String(error));
 			}
 			failedResponseProvider = provider?.id ?? "none";
 			failures.push({ provider: provider ?? candidateMeta, error });

@@ -67,7 +67,7 @@ const BUILTIN_SLASH_COMMAND_REGISTRY: ReadonlyArray<SlashCommandSpec> = [
 		name: "ask",
 		description: "Toggle ask mode (read-only, no write tools)",
 		handleTui: async (_command, runtime) => {
-			runtime.ctx.editor.setText("");
+			clearSubmittedText(runtime);
 			await runtime.ctx.handleAskModeCommand();
 		},
 	},
@@ -75,7 +75,7 @@ const BUILTIN_SLASH_COMMAND_REGISTRY: ReadonlyArray<SlashCommandSpec> = [
 		name: "agent",
 		description: "Switch to standard agent mode",
 		handleTui: async (_command, runtime) => {
-			runtime.ctx.editor.setText("");
+			clearSubmittedText(runtime);
 			if (runtime.ctx.planModeEnabled) {
 				await runtime.ctx.handlePlanModeCommand();
 			} else if (runtime.ctx.askModeEnabled) {
@@ -94,7 +94,7 @@ const BUILTIN_SLASH_COMMAND_REGISTRY: ReadonlyArray<SlashCommandSpec> = [
 		subcommands: [{ name: "tools", description: "Open debug tools selector" }],
 		handleTui: async (command, runtime) => {
 			const args = command.args.trim().toLowerCase();
-			runtime.ctx.editor.setText("");
+			clearSubmittedText(runtime);
 			if (args === "") {
 				await runtime.ctx.handleDebugModeCommand();
 			} else if (args === "tools") {
@@ -110,7 +110,7 @@ const BUILTIN_SLASH_COMMAND_REGISTRY: ReadonlyArray<SlashCommandSpec> = [
 		name: "drop",
 		description: "Delete the current session and start a new one",
 		handleTui: async (_command, runtime) => {
-			runtime.ctx.editor.setText("");
+			clearSubmittedText(runtime);
 			await runtime.ctx.handleDeleteCommand();
 		},
 	},

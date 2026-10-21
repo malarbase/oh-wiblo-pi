@@ -222,7 +222,7 @@ function resolvePlanLikePath(
 	_label: "source" | "destination",
 	options: { getArtifactsDir: () => string | null; getSessionId: () => string | null },
 ): string {
-	const normalized = normalizeLocalScheme(planPath);
+	const normalized = InternalUrlRouter.instance().normalize(planPath);
 	if (normalized.startsWith("local:")) {
 		return resolveLocalUrlToPath(normalized, options);
 	}

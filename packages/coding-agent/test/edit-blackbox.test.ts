@@ -99,7 +99,10 @@ describe("edit parse-regression blackbox", () => {
 				input: `*** Begin Patch\n*** Update File: apply_patch.ts\n@@\n-\t${before}\n+\t${after}\n*** End Patch\n`,
 			},
 			hashline: { input: `${formatHashlineHeader("hashline.ts", tag)}\nPUT 2-2:\n+\t${after}` },
-			sloppy: { input: `*** Edit File: sloppy.ts\n*** Find\n\t${before}\n*** Replace\n\t${after}` },
+			// Native sloppy payload: the `*** Edit File:` header plus the `«`/`»` IR
+			// body (the fork's legacy <SM:EDIT> XML header is not parseable by the
+			// native engine).
+			sloppy: { input: `*** Edit File: sloppy.ts\n«\n\t${before}\n»\n\t${after}` },
 		};
 		const expected = [];
 		for (const [variant, arg] of Object.entries(variants)) {

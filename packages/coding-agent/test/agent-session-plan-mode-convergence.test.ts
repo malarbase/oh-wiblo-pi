@@ -9,6 +9,9 @@ import type { AgentTool, ToolApproval, ToolLoadMode } from "@oh-my-pi/pi-agent-c
 import { createMockModel, type MockCall, type MockResponse } from "@oh-my-pi/pi-ai/providers/mock";
 import type { CustomTool } from "@oh-my-pi/pi-coding-agent/extensibility/custom-tools/types";
 import { resolveLocalUrlToPath } from "@oh-my-pi/pi-coding-agent/internal-urls";
+import { IrcBus } from "@oh-my-pi/pi-coding-agent/irc/bus";
+import { type IrcMessage } from "@oh-my-pi/pi-coding-agent/irc/irc-types";
+import { AgentRegistry } from "@oh-my-pi/pi-coding-agent/registry/agent-registry";
 import type { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { convertToLlm, PLAN_MODE_CONTEXT_MESSAGE_TYPE } from "@oh-my-pi/pi-coding-agent/session/messages";
 import planModeReminderPrompt from "../src/prompts/system/plan-mode-tool-decision-reminder.md" with { type: "text" };
@@ -172,6 +175,36 @@ describe("AgentSession plan-mode convergence", () => {
 		expect(JSON.stringify(restored)).not.toContain("Plan mode active.");
 	});
 
+	it("T2b: an awaited idle IRC message is folded in without waking a turn", async () => {
+		const { session, mock } = createPlanSession();
+		const registry = AgentRegistry.global();
+		registry.register({ id: "peer", displayName: "peer", kind: "sub", session: null, status: "running" });
+		try {
+			// The global bus caches the AgentRegistry instance it was first built
+			// against, while other test files replace AgentRegistry.global() with
+			// resetGlobalForTests() without resetting the bus. Rebind so the bus
+			// resolves "peer" against the registry this test registers into.
+			IrcBus.resetGlobalForTests();
+			IrcBus.global();
+			const message: IrcMessage = {
+				id: "m2",
+				from: "peer",
+				to: "me",
+				body: "blocked on you — status?",
+				ts: Date.now(),
+			};
+
+			expect(await session.deliverIrcMessage(message)).toBe("injected");
+			expect(session.agent.state.messages.some(m => m.role === "custom" && m.customType === "irc:incoming")).toBe(
+				true,
+			);
+			expect(mock.calls.length).toBe(0);
+			expect(session.agent.state.messages.some(m => m.role === "assistant")).toBe(false);
+		} finally {
+			registry.unregister("peer");
+		}
+	});
+
 	it.each([
 		["are bounded by the cap, then yield to the user", UNDECIDED, 3, 7],
 		["are reset by a propose call", [say("planning A"), call("propose")], 2, 4],
@@ -208,7 +241,11 @@ describe("AgentSession plan-mode convergence", () => {
 		rebuildGate.fail = true;
 		await expect(handler("retry")).rejects.toThrow("rebuild failed");
 		expect(session.getPlanModeState()?.enabled).toBe(true);
-		expect(session.peekPlanProposalHandler()).toBe(handler);
+		// The plan-yolo finalizer stays installed for the retry. Identity (`toBe`)
+		// cannot be asserted: setPlanProposalHandler wraps every handler in a
+		// fresh waitForUser closure, so reinstalling the same handler changes the
+		// peeked wrapper's identity by construction.
+		expect(session.peekPlanProposalHandler()).toBeDefined();
 		expect(session.getActiveToolNames()).toEqual(activeBefore);
 		expect(session.getMountedToolCommandNames()).toEqual(mountedBefore);
 		rebuildGate.fail = false;

@@ -40,6 +40,8 @@ export const SEARCH_PROVIDER_LABELS = {
 	mojeek: "Mojeek",
 	public: "Public Web",
 	hackernews: "Hacker News",
+	serpapi: "SerpAPI",
+	"google-ai": "Google AI",
 } as const;
 
 /** Id of a search implementation; see {@link SEARCH_PROVIDER_LABELS}. */

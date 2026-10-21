@@ -707,7 +707,7 @@ import { cfgFollowUpMode } from "../modes/settings";
 import { cfgSteeringMode } from "../modes/settings";
 import { cfgDisabledProviders, cfgModelRoles } from "../config/model-settings";
 import { cfgEvalJs, cfgEvalPy, cfgEvalToolsEnabled, cfgEvalWorkpoolFreshAgents } from "../eval/settings";
-import { cfgExtensions, type SkillsSettings } from "../extensibility/settings";
+import { cfgDisabledExtensions, cfgExtensions, type SkillsSettings } from "../extensibility/settings";
 import {
 	cfgImagesNoAutoResize,
 	cfgMagicKeyword,
@@ -8991,7 +8991,7 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 	 * (sorted, so a re-ordered set still compares equal).
 	 */
 	#currentSkillsDiscoveryKey(): string {
-		return JSON.stringify([...(this.settings.get("disabledExtensions") ?? [])].sort());
+		return JSON.stringify([...cfgDisabledExtensions.get(this.settings)].sort());
 	}
 
 	/**
