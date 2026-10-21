@@ -185,6 +185,8 @@ import {
 } from "./models-config";
 import { probeEndpointType } from "./endpoint-type-probe";
 import { endpointTypeProbeBaseUrl, resolveProviderApi, resolveProviderEndpointType } from "./provider-endpoint-type";
+
+export { ModelsConfigFile };
 import type { ModelOverride, ModelsConfig, ProviderAuthMode } from "./models-config-schema";
 import { setConfiguredProviderIcons } from "./provider-icons";
 import { type Settings, settings } from "./settings";
