@@ -10,7 +10,7 @@ import {
 } from "../hashline-format";
 
 /** Edit payload syntax selected by the caller. */
-export type EditMode = "replace" | "patch" | "hashline" | "apply_patch" | "sloppy";
+export type EditMode = "replace" | "patch" | "hashline" | "apply_patch" | "sloppy" | "mimo";
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Tool Details Types
