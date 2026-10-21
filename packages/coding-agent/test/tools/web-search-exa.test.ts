@@ -204,20 +204,30 @@ describe("Exa REST", () => {
 	});
 
 	it.each([false, true])("aborts a throttled request (queued: %s)", async queued => {
-		await delay(1000);
+		await delay(60_000);
 		const f = fixture();
 		const run = (signal?: AbortSignal) => searchExa({ query: "q", fetch: f.fetch, signal });
 		await run();
 		const predecessor = new AbortController();
 		const ahead = queued ? run(predecessor.signal) : undefined;
 		const controller = new AbortController();
-		const started = Date.now();
 		const pending = run(controller.signal);
 		try {
 			await Bun.sleep(0);
+			// Anchor the clock at the abort, not at submission: setup and the
+			// sleep are event-loop dependent and inflate under full-suite load,
+			// while abort → settled runs purely on microtasks. A 60s delay
+			// outruns any scheduler stall, so the bound measures the contract.
+			const settled = Promise.withResolvers<void>();
+			pending.then(
+				() => settled.resolve(),
+				() => settled.resolve(),
+			);
+			const abortedAt = Date.now();
 			controller.abort(new Error("cancelled throttle wait"));
+			await settled.promise;
 			await expect(pending).rejects.toThrow("cancelled throttle wait");
-			expect(Date.now() - started).toBeLessThan(250);
+			expect(Date.now() - abortedAt).toBeLessThan(250);
 			expect(f.fetch).toHaveBeenCalledTimes(1);
 		} finally {
 			predecessor.abort(new Error("cleanup throttle wait"));

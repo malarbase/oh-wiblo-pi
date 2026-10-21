@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "bun:test";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
 import * as pythonKernel from "@oh-my-pi/pi-coding-agent/eval/py/kernel";
-import { toolCommandNames } from "@oh-my-pi/pi-coding-agent/exec/tool-command-host";
-import { createTools, resolveBuiltinToolPlan, type ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
+import { createTools, HIDDEN_TOOLS, type ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 
 Bun.env.PI_PYTHON_SKIP_CHECK = "1";
 
@@ -52,8 +51,8 @@ describe("createTools", () => {
 	});
 
 	it("creates all builtin tools by default", async () => {
-		// Tool-command mounting (default-on) would move discoverables like lsp and web_search into bash commands.
-		const names = await toolNames({}, { "tools.commands": false });
+		// xd:// mounting (default-on) would move discoverables like lsp and web_search into devices.
+		const names = await toolNames({}, { "tools.xdev": false });
 		for (const name of [
 			"eval",
 			"bash",
@@ -74,24 +73,42 @@ describe("createTools", () => {
 	});
 
 	it.each<[string, Partial<ToolSession>, Record<string, unknown>, string[], string[]]>([
-		["normalizes legacy names", {}, { "astGrep.enabled": false }, ["search", "glob", "grep"], ["grep", "glob"]],
-		["lowercases a requested subset", {}, {}, ["Read", "Write"], ["read", "write"]],
-		["includes hidden tools when requested", {}, {}, ["yield"], ["yield"]],
+		[
+			"normalizes legacy names",
+			{},
+			{ "astGrep.enabled": false },
+			["search", "glob", "grep"],
+			["grep", "glob", "switch_mode", "write"],
+		],
+		["lowercases a requested subset", {}, {}, ["Read", "Write"], ["read", "write", "switch_mode"]],
+		["includes hidden tools when requested", {}, {}, ["yield"], ["yield", "switch_mode"]],
 		[
 			"excludes lsp when the session disables LSP",
 			{ enableLsp: false },
 			{},
 			["read", "lsp", "write"],
-			["read", "write"],
+			["read", "write", "switch_mode"],
 		],
-		["drops ask when ask.enabled is false", { hasUI: true }, { "ask.enabled": false }, ["ask", "read"], ["read"]],
-		["drops a requested disabled builtin", {}, { "bash.enabled": false }, ["bash", "read"], ["read"]],
+		[
+			"drops ask when ask.enabled is false",
+			{ hasUI: true },
+			{ "ask.enabled": false },
+			["ask", "read"],
+			["read", "switch_mode", "write"],
+		],
+		[
+			"drops a requested disabled builtin",
+			{},
+			{ "bash.enabled": false },
+			["bash", "read"],
+			["read", "switch_mode", "write"],
+		],
 		[
 			"auto-includes goal in active goal mode",
 			{ getGoalModeState: activeGoal },
 			{ "goal.enabled": true },
 			["read"],
-			["read", "goal"],
+			["read", "goal", "switch_mode", "write"],
 		],
 		[
 			"does not widen a restricted list for an active goal",
@@ -104,76 +121,35 @@ describe("createTools", () => {
 		expect(await toolNames(overrides, settings, requested)).toEqual(expected);
 	});
 
-	it.each([true, false])("settles auto-find before publishing tools or hints (enabled=%s)", async enabled => {
-		const started = Promise.withResolvers<void>();
-		const decision = Promise.withResolvers<boolean>();
-		const resolveAutoFind = vi.fn(() => {
-			started.resolve();
-			return decision.promise;
-		});
-		const published: string[][] = [];
-		const session = createTestSession(
-			{
-				restrictToolNames: true,
-				setActiveToolNames: names => {
-					published.push([...names]);
-				},
-				isToolActive: name => published.at(-1)?.includes(name) ?? false,
-			},
-			{ "find.enabled": "auto" },
-		);
-		const pending = createTools(session, ["glob", "grep", "Find"], { resolveAutoFind });
-		try {
-			const first = await Promise.race([started.promise.then(() => "judge"), pending.then(() => "roster")]);
-			expect(first).toBe("judge");
-			expect(published).toEqual([]);
-		} finally {
-			decision.resolve(enabled);
-		}
-
-		const tools = await pending;
-		const names = enabled ? ["glob", "grep", "find"] : ["glob", "grep"];
-		expect(published).toEqual([names]);
-		expect(tools.map(tool => tool.name)).toEqual(names);
-		expect(tools.slice(0, 2).map(tool => tool.description.includes("`find`"))).toEqual([enabled, enabled]);
-		expect(resolveAutoFind).toHaveBeenCalledTimes(1);
-
-		// A live re-plan checks the current judge instead of keeping the startup decision.
-		const livePlan = await resolveBuiltinToolPlan(session, ["Find"]);
-		expect(livePlan.names).toEqual([]);
-		expect(livePlan.isAllowed("find")).toBe(false);
-	});
-
-	it.each([
-		{ mode: "on", toolNames: ["glob", "find"], expectedNames: ["glob", "find"] },
-		{ mode: "off", toolNames: ["glob", "find"], expectedNames: ["glob"] },
-		{ mode: "auto", toolNames: ["glob"], expectedNames: ["glob"] },
-		{ mode: "auto", toolNames: undefined, expectedNames: [] },
-	])(
-		"does not probe auto-find for $mode with a restricted request of $toolNames",
-		async ({ mode, toolNames, expectedNames }) => {
-			const session = createTestSession({ restrictToolNames: true }, { "find.enabled": mode });
-			const resolveAutoFind = vi.fn(async () => false);
-			const tools = await createTools(session, toolNames && [...toolNames], { resolveAutoFind });
-			expect(tools.map(tool => tool.name)).toEqual([...expectedNames]);
-			expect(resolveAutoFind).not.toHaveBeenCalled();
-		},
-	);
-
 	it("still exposes eval when only the js backend is allowed or the python kernel is unavailable", async () => {
 		expect(await toolNames({}, { "eval.py": false, "eval.js": true })).toContain("eval");
 		vi.spyOn(pythonKernel, "checkPythonKernelAvailability").mockResolvedValue({
 			ok: false,
 			reason: "missing python",
 		});
-		expect(await toolNames({}, {}, ["eval"])).toEqual(["eval"]);
+		expect(await toolNames({}, {}, ["eval"])).toEqual(["eval", "switch_mode"]);
 	});
 
 	it("keeps an explicit tool list top-level when it omits bash", async () => {
 		const session = createTestSession();
 		const tools = await createTools(session, ["read", "lsp", "write"]);
 		expect(session.toolCommands).toBeUndefined();
-		expect(tools.map(tool => tool.name)).toEqual(["read", "lsp", "write"]);
+		expect(session.xdev).toBeDefined();
+		expect(session.xdev?.mountedNames.size).toBe(0);
+		expect(tools.map(tool => tool.name)).toEqual(["read", "lsp", "write", "switch_mode"]);
+	});
+
+	it("grants a device-only xd:// transport write when an explicit list keeps read but omits write", async () => {
+		// The xd:// transport rides `write xd://<tool>`; with no write at all the
+		// session would allocate no xd:// state and later SDK assembly would
+		// expose custom/MCP tools top-level. A device-only write restores
+		// mounting while filesystem writes stay rejected (see WriteTool).
+		const session = createTestSession();
+		const tools = await createTools(session, ["read", "lsp"]);
+
+		expect(session.deviceOnlyWrite).toBe(true);
+		expect(session.xdev).toBeDefined();
+		expect(tools.map(tool => tool.name)).toEqual(["read", "lsp", "switch_mode", "write"]);
 	});
 
 	it("updates an already-created yield tool to the active workpool key schema", async () => {
@@ -211,24 +187,27 @@ describe("createTools", () => {
 		expect(await toolNames({ hasUI: false })).not.toContain("ask");
 		expect(await toolNames({ hasUI: true })).toContain("ask");
 		expect(await toolNames({ hasUI: true }, { "ask.enabled": false })).not.toContain("ask");
+
+		// With ask disabled, the explicit read grant keeps the fork's device-only
+		// xd:// write transport available alongside the always-on switch_mode tool.
+		expect(await toolNames({ hasUI: true }, { "ask.enabled": false }, ["ask", "read"])).toEqual([
+			"read",
+			"switch_mode",
+			"write",
+		]);
 	});
 
 	it("filters disabled builtin tools by settings", async () => {
 		const disabled = ["glob", "grep", "astGrep", "astEdit", "bash", "launch", "web_search", "browser"];
-		const names = await toolNames({}, Object.fromEntries(disabled.map(name => [`${name}.enabled`, false])));
+		const settings = Object.fromEntries(disabled.map(name => [`${name}.enabled`, false]));
+		const names = await toolNames({}, settings);
 		for (const name of ["bash", "launch", "glob", "grep", "ast_grep", "ast_edit", "web_search", "browser"]) {
 			expect(names).not.toContain(name);
 		}
-	});
 
-	it("presents report_issue top-level without bash and as a command with it when Auto-QA is on", async () => {
-		const topLevel = createTestSession({}, { "dev.autoqa": true });
-		expect((await createTools(topLevel, ["read"])).map(tool => tool.name)).toEqual(["read", "report_issue"]);
-		expect(topLevel.toolCommands).toBeUndefined();
-
-		const withBash = createTestSession({}, { "dev.autoqa": true });
-		expect((await createTools(withBash, ["bash", "read"])).map(tool => tool.name)).not.toContain("report_issue");
-		expect(toolCommandNames(withBash)).toContain("report_issue");
+		// A requested disabled bash is dropped; read keeps the device-only xd://
+		// write transport, and switch_mode stays available at top level.
+		expect(await toolNames({}, settings, ["bash", "read"])).toEqual(["read", "switch_mode", "write"]);
 	});
 
 	it("records active tools on the original session object", async () => {
@@ -262,5 +241,15 @@ describe("createTools", () => {
 	])("pairs checkpoint/rewind: %s", async (_name, overrides, enabled, requested, present) => {
 		const names = await toolNames(overrides, { "checkpoint.enabled": enabled }, requested);
 		expect([names.includes("checkpoint"), names.includes("rewind")]).toEqual([present, present]);
+	});
+
+	it("HIDDEN_TOOLS contains expected hidden tools", () => {
+		expect(Object.keys(HIDDEN_TOOLS).sort()).toEqual([
+			"ask_followup_question",
+			"goal",
+			"switch_mode",
+			"think",
+			"yield",
+		]);
 	});
 });

@@ -18,7 +18,7 @@ interface ToolSchemaEntry {
 	schema: Record<string, unknown>;
 }
 
-const testSettings = Settings.isolated({ "tools.commands": false });
+const testSettings = Settings.isolated({ "tools.xdev": false });
 
 function createTestSession(): ToolSession {
 	return toolSession("/tmp/test", {
@@ -34,6 +34,21 @@ function asSchemaObject(value: unknown): Record<string, unknown> | null {
 	}
 	return value as Record<string, unknown>;
 }
+
+function formatCompatibilityIssues(
+	toolName: string,
+	provider: SchemaCompatibilityProvider,
+	result: SchemaCompatibilityResult,
+): string {
+	if (result.compatible) {
+		return "";
+	}
+	const details = result.violations
+		.map(violation => `  - ${violation.rule} at ${violation.path}: ${violation.message}`)
+		.join("\n");
+	return `${toolName} (${provider}):\n${details}`;
+}
+
 const builtinToolsPromise = createTools(createTestSession());
 const toolSchemasPromise: Promise<ToolSchemaEntry[]> = (async () => {
 	const session = createTestSession();
@@ -68,20 +83,6 @@ const toolSchemasPromise: Promise<ToolSchemaEntry[]> = (async () => {
 		.sort(([left], [right]) => left.localeCompare(right))
 		.map(([name, schema]) => ({ name, schema }));
 })();
-
-function formatCompatibilityIssues(
-	toolName: string,
-	provider: SchemaCompatibilityProvider,
-	result: SchemaCompatibilityResult,
-): string {
-	if (result.compatible) {
-		return "";
-	}
-	const details = result.violations
-		.map(violation => `  - ${violation.rule} at ${violation.path}: ${violation.message}`)
-		.join("\n");
-	return `${toolName} (${provider}):\n${details}`;
-}
 
 describe("builtin tool schemas provider compatibility", () => {
 	it("keeps todo strict and marks task non-strict for free-form output schemas", async () => {
