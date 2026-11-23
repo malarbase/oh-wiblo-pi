@@ -172,6 +172,19 @@ features:
     owned_paths:
       - "packages/coding-agent/src/config/model-registry.ts"
 
+  - name: "enabledModels glob matches slash-bearing model ids"
+    description: "matchingGlobModels flattens the model-id separator before applying a Bun.Glob star, so enabledModels globs such as zro/* match slash-bearing ids (zro/zai-org/glm-5.3-flash). Required by the Zro gateway integration: upstream's single-segment star matched nothing, and the resulting empty scope failed startup with a misleading 'no usable credentials' error."
+    owned_paths:
+      - "packages/coding-agent/src/config/model-resolver.ts"
+      - "packages/coding-agent/test/model-resolver.test.ts"
+    protecting_tests:
+      - "packages/coding-agent/test/model-resolver.test.ts"
+
+  - name: "Zro gateway launch via the omp binary name"
+    description: "zro (github.com/moonmath-ai/zro) spawns whatever `omp` resolves to on PATH, so the fork is launched through the compiled `dist/omp` entry the build already emits. Setup is documented in docs/zro-launcher.md; the fork ships no launcher script."
+    owned_paths:
+      - "docs/zro-launcher.md"
+
   - name: "openai-compatible discovery"
     coverage_exempt: "covered by the catalog discovery suites run with the catalog package"
     owned_paths:
@@ -774,6 +787,7 @@ features:
       - "scripts/eval-bench-runs.ts"
       - "scripts/session-stats/README.md"
     liveness_exempt: "scripts are run by path (mise task / CI), not imported"
+    coverage_exempt: "upstream documentation only - scripts/session-stats/README.md has no behavioral contract to test"
 
   - name: "OWP Python RPC"
     description: "The fork's robomp subset: upstream renamed omp-rpc to robomp long ago, so the fork keeps a trimmed copy of upstream's robomp tree (56 upstream-identical files) plus its own refreshed web bundle assets"

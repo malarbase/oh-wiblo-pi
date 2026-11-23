@@ -321,6 +321,8 @@ These are owp-owned files. Conflicts here prefer ours unless upstream's change i
 | Local discovery + two-level scan | `packages/coding-agent/src/discovery/helpers.ts`, `packages/coding-agent/src/discovery/index.ts`, `packages/coding-agent/src/discovery/pi.ts` |
 | Skill grouping | `packages/coding-agent/src/capability/skill.ts`, `packages/coding-agent/src/modes/components/extensions/state-manager.ts`, `packages/tui/src/overlays/extensions/extension-dashboard.ts`, `packages/tui/src/overlays/extensions/extension-list.ts` |
 | baseUrl resolution | `packages/coding-agent/src/config/model-registry.ts` |
+| enabledModels glob matches slash-bearing model ids | `packages/coding-agent/src/config/model-resolver.ts`, `packages/coding-agent/test/model-resolver.test.ts` |
+| Zro gateway launch via the omp binary name | `docs/zro-launcher.md` |
 | openai-compatible discovery | `packages/coding-agent/src/config/model-registry.ts` |
 | disableStrictTools escape hatch | `packages/ai/src/providers/anthropic.ts`, `packages/ai/src/types.ts`, `packages/coding-agent/src/config/model-registry.ts` |
 | Google search provider | `packages/coding-agent/src/config/settings-schema.ts`, `packages/coding-agent/src/web/search/providers/google-ai.ts`, `packages/coding-agent/src/web/search/providers/google.ts` |
