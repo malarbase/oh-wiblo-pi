@@ -801,6 +801,14 @@ export function getTestTempDir(prefix: string): string {
 	return path.join(os.tmpdir(), `${prefix}-${uid}`);
 }
 
+/** Sentinel file the `/restore-sessions` command touches after a run and the
+ *  session-presence startup hint checks before firing (~/.omp/state/restore-hint-snooze;
+ *  XDG default: $XDG_STATE_HOME/omp/state/restore-hint-snooze). mtime newer than the
+ *  10-minute window silences the hint. */
+export function getRestoreHintSnoozeFile(): string {
+	return dirs.rootSubdir(path.join("state", "restore-hint-snooze"), "state");
+}
+
 /**
  * Get the logs directory (~/.omp/logs). `bun test` processes get
  * `<tmpdir>/omp-test-logs-<uid>` instead, so suites never write into the
