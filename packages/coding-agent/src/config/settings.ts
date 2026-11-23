@@ -431,7 +431,7 @@ export type SettingPath = string;
  * Value accepted by the path-based `set` shim; values are validated against the setting's
  * definition by the registry plumbing (`writeValue`) at runtime.
  */
-export type SettingValue<P extends SettingPath> = unknown;
+export type SettingValue<_P extends SettingPath> = unknown;
 
 /**
  * Dotted-path prefixes that name settings groups (e.g. "tui" for "tui.*").
@@ -1388,7 +1388,7 @@ export class Settings {
 	 *
 	 * @throws Error for an unknown path or a value the setting's definition rejects.
 	 */
-	set<P extends SettingPath>(path: P, value: SettingValue<P>, options?: { scope?: SettingScope }): void {
+	set<_P extends SettingPath>(path: _P, value: SettingValue<_P>, options?: { scope?: SettingScope }): void {
 		const setting = lookupSetting(path);
 		if (!setting) throw new Error(`Unknown setting "${path}"`);
 		const scope = options?.scope ?? "global";
