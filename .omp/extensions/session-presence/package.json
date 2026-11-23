@@ -1,0 +1,11 @@
+{
+  "name": "session-presence",
+  "version": "0.2.0",
+  "description": "Durable per-pid pid->session binding with real active/idle state, diedAt sweep, and a per-session liveness pointer for crash/power-event forensics",
+  "type": "module",
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}
