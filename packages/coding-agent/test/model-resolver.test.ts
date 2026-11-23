@@ -1435,6 +1435,116 @@ describe("filterAvailableModelsByEnabledPatterns", () => {
 		const haiku = "arn:aws:bedrock:us-east-2:123456789012:inference-profile/global.anthropic.claude-haiku-5-5";
 		expect(resolveModelRoleValue(`amazon-bedrock/${haiku}:max`, scope).model?.id).toBe(haiku);
 	});
+
+	// Zro-style gateways write `enabledModels: [<provider>/*]` while serving
+	// upstream-scoped ids that themselves carry a slash (`zai-org/glm-5.3-flash`).
+	// A single-segment star never matched those selectors, so the whole scope
+	// resolved empty and startup failed with "no usable credentials".
+	test("matches provider/* globs against ids that carry a slash", () => {
+		const slashIdModels: Model<Api>[] = [
+			buildModel({
+				id: "zai-org/glm-5.3-flash",
+				name: "GLM 5.3 Flash",
+				api: "openai-completions",
+				provider: "zro",
+				baseUrl: "https://zro.moonmath.ai/v1",
+				reasoning: true,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 1_048_550,
+				maxTokens: 131_072,
+			}),
+			buildModel({
+				id: "zai-org/glm-5.3",
+				name: "GLM 5.3",
+				api: "openai-completions",
+				provider: "zro",
+				baseUrl: "https://zro.moonmath.ai/v1",
+				reasoning: true,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 1_048_576,
+				maxTokens: 131_072,
+			}),
+			buildModel({
+				id: "deepseek-ai/deepseek-v4-flash",
+				name: "DeepSeek V4 Flash",
+				api: "openai-completions",
+				provider: "aiand",
+				baseUrl: "https://api.aiand.com/v1",
+				reasoning: true,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 1_000_000,
+				maxTokens: 393_216,
+			}),
+		] as Model[];
+
+		const scoped = filterAvailableModelsByEnabledPatterns(slashIdModels, ["zro/*"]);
+		expect(scoped).toHaveLength(2);
+		expect(scoped.map(model => model.id).sort()).toEqual(["zai-org/glm-5.3", "zai-org/glm-5.3-flash"]);
+	});
+
+	test("keeps star globs from bleeding across providers for slash ids", () => {
+		const slashIdModels: Model<Api>[] = [
+			buildModel({
+				id: "zai-org/glm-5.3-flash",
+				name: "GLM 5.3 Flash",
+				api: "openai-completions",
+				provider: "zro",
+				baseUrl: "https://zro.moonmath.ai/v1",
+				reasoning: true,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 1_048_550,
+				maxTokens: 131_072,
+			}),
+			buildModel({
+				id: "deepseek-ai/deepseek-v4-flash",
+				name: "DeepSeek V4 Flash",
+				api: "openai-completions",
+				provider: "aiand",
+				baseUrl: "https://api.aiand.com/v1",
+				reasoning: true,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 1_000_000,
+				maxTokens: 393_216,
+			}),
+		] as Model[];
+
+		const result = filterAvailableModelsByEnabledPatterns(slashIdModels, ["deepseek-*"]);
+		expect(result).toHaveLength(1);
+		expect(result[0].provider).toBe("aiand");
+	});
+
+	test("resolveAllowedModels wins over provider globs for slash ids", async () => {
+		const slashIdModels: Model<Api>[] = [
+			buildModel({
+				id: "zai-org/glm-5.3-flash",
+				name: "GLM 5.3 Flash",
+				api: "openai-completions",
+				provider: "zro",
+				baseUrl: "https://zro.moonmath.ai/v1",
+				reasoning: true,
+				input: ["text"],
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+				contextWindow: 1_048_550,
+				maxTokens: 131_072,
+			}),
+		] as Model[];
+		const settings = Settings.isolated({ enabledModels: ["zro/*"] });
+
+		const result = await resolveAllowedModels(
+			{
+				getAvailable: () => slashIdModels,
+			},
+			settings,
+		);
+
+		expect(result).toHaveLength(1);
+		expect(result[0].provider).toBe("zro");
+	});
 });
 
 describe("effort-tier variant aliases", () => {

@@ -134,10 +134,21 @@ export interface ScopedModel {
 }
 
 function matchingGlobModels(pattern: string, availableModels: readonly Model<Api>[]): Model<Api>[] {
+	// Model selectors are `provider/modelId`, and provider ids routinely carry a
+	// slash (`zai-org/glm-5.3-flash`, `deepseek-ai/deepseek-v4-flash`). A plain
+	// `Bun.Glob` star is single-segment, so `zro/*` never matched them. The
+	// documented contract is that a glob selector matches `provider/modelId`, so
+	// the matched subject is normalized to two segments — provider, then the
+	// model id flattened to one segment — before the star is applied.
 	const glob = new Bun.Glob(pattern.toLowerCase());
 	return availableModels.filter(model => {
-		const fullId = `${model.provider}/${model.id}`;
-		return glob.match(fullId.toLowerCase()) || glob.match(model.id.toLowerCase());
+		const provider = model.provider.toLowerCase();
+		const id = model.id.toLowerCase().replaceAll("/", "-");
+		return (
+			glob.match(`${provider}/${id}`) ||
+			// Bare model id, for provider-agnostic patterns like `*-flash`.
+			glob.match(id)
+		);
 	});
 }
 

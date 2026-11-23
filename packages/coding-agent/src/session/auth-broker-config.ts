@@ -28,7 +28,6 @@ import {
 	AuthBrokerStartupError,
 	type DiscoverAuthStorageOptions,
 	discoverAuthStorageWithConfig,
-	getAuthBrokerTokenFilePath,
 	loadAuthAccountPolicyConfig,
 	openAuthCredentialStore,
 	type PersistedAuthSettings,
@@ -128,15 +127,6 @@ export async function loadEffectiveAuthAccountPolicyConfig(
 	});
 }
 
-/**
- * Process-lifetime memo for {@link resolveAuthBrokerConfig}. Keyed on the env
- * inputs (plus agent dir, which decides which config.yml is read) so tests
- * that flip `OMP_AUTH_BROKER_*` between cases still observe the change, while
- * repeated resolution within one CLI invocation (startup, subagent sessions)
- * skips the config.yml read and any `!command` token resolution.
- */
-let cachedConfigKey: string | null = null;
-let cachedConfigPromise: Promise<AuthBrokerClientConfig | null> | null = null;
 /**
  * Fork stub: the fork does not ship the auth-broker, so it has no token file path.
  */
@@ -240,9 +230,6 @@ export function createAuthStorageSettingsSync(
 			const persistedSettings = readAuthSettings(source);
 			if (!persistedSettings || sameBrokerSettings(attemptedSettings, persistedSettings)) return;
 			attemptedSettings = persistedSettings;
-			// Drop the standalone CLI memo so later lookups see the committed edit.
-			cachedConfigPromise = null;
-			cachedConfigKey = null;
 			const next = await resolveAuthBrokerConfigShared({
 				agentDir,
 				persistedSettings,
