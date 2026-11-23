@@ -284,6 +284,11 @@ class FakeAgentSession {
 		await (queue === "followUp" ? this.followUp(text, images) : this.steer(text, images));
 		return true;
 	}
+	/** Backs the ACP role config option; undefined hides it, like a session with no `modelRoles`. */
+	getRoleModelCycle(): undefined {
+		return undefined;
+	}
+	async applyRoleModel(): Promise<void> {}
 
 	configuredThinkingLevel(): ConfiguredThinkingLevel | undefined {
 		return this.thinkingLevel;

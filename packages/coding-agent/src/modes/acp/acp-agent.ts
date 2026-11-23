@@ -119,6 +119,7 @@ import {
 	normalizeReplayToolArguments,
 } from "./acp-event-mapper";
 import { ACP_TERMINAL_AUTH_FLAG } from "./terminal-auth";
+import { cfgCycleOrder } from "../../config/model-settings";
 import { cfgDisabledExtensions, cfgExtensions } from "../../extensibility/settings";
 import {
 	cfgMcpAcpServers,
@@ -146,6 +147,7 @@ const OTHER_SUFFIX = "__other";
 const MODE_CONFIG_ID = "mode";
 const MODEL_CONFIG_ID = "model";
 const THINKING_CONFIG_ID = "thinking";
+const ROLE_CONFIG_ID = "role";
 const THINKING_OFF = "off";
 const SESSION_PAGE_SIZE = 50;
 const SPEECH_MODELS_LIST_METHOD = "speech.models.list";
@@ -1246,6 +1248,19 @@ export class AcpAgent implements Agent {
 			case THINKING_CONFIG_ID:
 				this.#setThinkingLevelById(record.session, params.value);
 				break;
+			case ROLE_CONFIG_ID: {
+				// Session-scoped tier switch — the ACP counterpart of the TUI's
+				// role slider; it does not persist to settings.
+				const valueStr = String(params.value);
+				const cycle = record.session.getRoleModelCycle(cfgCycleOrder.get(record.session.settings));
+				const playable = cycle?.models ?? [];
+				const entry = playable.find(e => e.role === valueStr);
+				if (!entry) {
+					throw new Error(`Unknown ACP config option: ${ROLE_CONFIG_ID}`);
+				}
+				await record.session.applyRoleModel(entry);
+				break;
+			}
 			default:
 				throw new Error(`Unknown ACP config option: ${params.configId}`);
 		}
@@ -2601,6 +2616,27 @@ export class AcpAgent implements Agent {
 			});
 		}
 
+		// Role cycle (TUI slider counterparts): one option whose values are the
+		// configured model-role tiers. Hidden when no cycle is configured — a
+		// session without `modelRoles` has nothing to publish, and an unknown
+		// role write should stay an error (see `setSessionConfigOption`).
+		const roleCycle = session.getRoleModelCycle(cfgCycleOrder.get(session.settings));
+		if (roleCycle && roleCycle.models.length > 0) {
+			const currentEntry = roleCycle.models[roleCycle.currentIndex] ?? roleCycle.models[0];
+			configOptions.push({
+				id: ROLE_CONFIG_ID,
+				name: "Role",
+				category: "model_tier",
+				type: "select",
+				currentValue: currentEntry.role,
+				options: roleCycle.models.map(entry => ({
+					value: entry.role,
+					name: `${entry.role} — ${entry.model.name || entry.model.id}`,
+					description: `${entry.model.provider}/${entry.model.id}`,
+				})),
+			});
+		}
+
 		configOptions.push({
 			id: THINKING_CONFIG_ID,
 			name: "Thinking",
@@ -2789,7 +2825,12 @@ export class AcpAgent implements Agent {
 			readPlan: url => readPlanFile(url, planFileOptions),
 			listPlanFiles: () => listPlanFiles(planFileOptions),
 		});
-		const approved = await this.#requestAcpPlanApprovalChoice(record.protocolSessionId, resolvedTitle, planContent);
+		const { approved, feedback } = await this.#requestAcpPlanApprovalChoice(
+			record.protocolSessionId,
+			resolvedTitle,
+			planContent,
+			planFilePath,
+		);
 		const details: PlanApprovalDetails = {
 			planFilePath,
 			title: resolvedTitle,
@@ -2805,13 +2846,16 @@ export class AcpAgent implements Agent {
 			if (current?.enabled && current.planFilePath !== planFilePath) {
 				session.setPlanModeState({ ...current, planFilePath });
 			}
-			// Without elicitation.form a retried propose hits the same refusal; a Default mode switch
-			// (#applyModeChange) is the way out, and it may already have cleared plan mode.
-			const text = prompt.render(acpPlanNotApprovedPrompt, {
-				noForm: this.#clientCapabilities?.elicitation?.form == null,
+			const noForm = this.#clientCapabilities?.elicitation?.form == null;
+			const normalizedTitle = normalizePlanTitle(resolvedTitle).title;
+			const guidance = prompt.render(acpPlanNotApprovedPrompt, {
+				noForm,
 				stillPlanning: current?.enabled === true,
-				title: normalizePlanTitle(resolvedTitle).title,
+				title: normalizedTitle,
 			});
+			const text = feedback && !noForm
+				? `${guidance}\nFeedback from the user: "${feedback}".`
+				: guidance;
 			return { content: [{ type: "text" as const, text }], details };
 		}
 		// Approved. Set the plan reference so the next turn injects the plan
@@ -2868,27 +2912,49 @@ export class AcpAgent implements Agent {
 	 * confirmation surface exists and silence must never read as approval (#11686);
 	 * the caller tells the agent how to proceed.
 	 */
-	async #requestAcpPlanApprovalChoice(sessionId: string, title: string, planContent: string): Promise<boolean> {
+	async #requestAcpPlanApprovalChoice(
+		sessionId: string,
+		title: string,
+		planContent: string,
+		planFilePath: string,
+	): Promise<{ approved: boolean; feedback?: string }> {
 		const supportsForm = this.#clientCapabilities?.elicitation?.form != null;
-		if (!supportsForm) return false;
-		// Include a short preview of the plan so the user has context in the
-		// dialog. Keep the body bounded — Zed renders elicitation messages
-		// inline and a multi-thousand-line plan blows out the dialog.
-		const previewLines = planContent.split("\n").slice(0, 12).join("\n");
-		const ellipsis = planContent.split("\n").length > 12 ? "\n…" : "";
-		const message = `Approve plan "${title}" and start implementation?\n\n${previewLines}${ellipsis}`;
-		const value = await elicitFromAcpClient(
+		if (!supportsForm) return { approved: false }; // upstream #11686; fork object shape retained
+		// Full plan markdown, bounded: the user reviews the actual plan in the
+		// card, but a multi-thousand-line plan must not blow out inline dialogs
+		// (Zed renders elicitation messages inline). 32 KiB covers every
+		// realistic plan; longer bodies truncate with an explicit marker.
+		const maxPlanBytes = 32 * 1024;
+		const boundedPlan = planContent.slice(0, maxPlanBytes);
+		const truncation = planContent.length > maxPlanBytes ? "\n… (truncated)" : "";
+		const message = `Approve plan "${title}" and start implementation?\n\n${boundedPlan}${truncation}`;
+		// `plan_path` is pre-filled by annotation (the responder echoes it back
+		// verbatim on accept), so the reply can name the reviewed file.
+		const content = await elicitFormFromAcpClient(
 			this.#connection,
 			sessionId,
 			"select",
 			message,
-			{ type: "string", enum: [APPROVE_OPTION, REFINE_OPTION] },
+			{
+				value: { type: "string", enum: [APPROVE_OPTION, REFINE_OPTION] },
+				feedback: {
+					type: "string",
+					description: 'What to change in the plan (for "Refine plan")',
+				},
+				plan_path: { type: "string", description: planFilePath },
+			},
+			["value"],
 			undefined,
 		);
 		// Approve ONLY on the explicit approve selection. Dismissal, cancel,
 		// timeout, or any other non-approve response falls through to refine
-		// semantics so closing the dialog can never grant write access.
-		return value === APPROVE_OPTION;
+		// semantics (feedback may still ride a decline-with-content answer)
+		// so closing the dialog can never grant write access.
+		const answers = typeof content === "object" ? content : undefined;
+		return {
+			approved: answers?.value === APPROVE_OPTION,
+			feedback: typeof answers?.feedback === "string" && answers.feedback ? answers.feedback : undefined,
+		};
 	}
 
 	#buildModeState(session: AgentSession): SessionModeState {

@@ -146,6 +146,11 @@ class LazyFakeSession {
 	sendUserMessage = noop;
 	compact = noop;
 
+	/** Backs the ACP role config option; undefined hides it, like a session with no `modelRoles`. */
+	getRoleModelCycle(): undefined {
+		return undefined;
+	}
+	async applyRoleModel(): Promise<void> {}
 	async dispose(): Promise<void> {
 		this.disposed = true;
 		for (const dispose of this.#disposers) dispose();

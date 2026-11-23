@@ -140,6 +140,13 @@ class ReplayTestSession {
 	registerSessionChangeCallback = () => () => {};
 	subscribe = () => () => {};
 	refreshMCPTools = async () => {};
+
+	/** Backs the ACP role config option; undefined hides it, like a session with no `modelRoles`. */
+	getRoleModelCycle(): undefined {
+		return undefined;
+	}
+
+	async applyRoleModel(): Promise<void> {}
 }
 
 describe("ACP event mapper", () => {
