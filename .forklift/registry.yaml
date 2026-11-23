@@ -167,6 +167,15 @@ features:
     protecting_tests:
       - "test/extensions/skill-grouping.test.ts"
 
+  - name: "ACP: session role model cycle"
+    description: "Exposes the session's configured role-model cycle (the TUI slider's counterpart) as an ACP select config option, and carries the user's plan-refinement feedback back through the elicitation reply so the plan can be updated instead of only approved"
+    owned_paths:
+      - "packages/coding-agent/src/modes/acp/acp-agent.ts"
+    protecting_tests:
+      - "packages/coding-agent/test/acp-agent.test.ts"
+      - "packages/coding-agent/test/acp-event-mapper.test.ts"
+      - "packages/coding-agent/test/acp-lazy-startup.test.ts"
+
   - name: "baseUrl resolution"
     coverage_exempt: "resolveProviderBaseUrl is exercised through model-registry composition in provider/discovery suites; no dedicated baseUrl contract test"
     owned_paths:
@@ -379,6 +388,13 @@ features:
       - ".omp/extensions/feature-checklist.ts"
       - ".omp/extensions/owp-checklist.generated.ts"
     liveness_exempt: "runtime-loaded extension (workspace .omp/extensions), not an import target"
+
+  - name: "Restore-hint sentinel path in pi-utils"
+    coverage_exempt: "path accessor, not behavior - the session-presence extension owns the hint decision it gates"
+    description: "getRestoreHintSnoozeFile() lives beside the other OWP dir helpers in pi-utils; the session-presence extension (/restore-sessions flow) reads the sentinel mtime to silence its startup hint, so the accessor is registered next to it rather than inside the extension."
+    owned_paths:
+      - "packages/utils/src/dirs.ts"
+    liveness_exempt: "upstream-owned package tree; the fork's only addition is this path accessor consumed by its own extension"
 
   - name: "Cast node Blob to Web Blob for tsgo"
     coverage_exempt: "upstream renamed streams.ts→stream.ts and the seam now takes BunFile, so the cast is obsolete"

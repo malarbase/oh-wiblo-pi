@@ -320,6 +320,7 @@ These are owp-owned files. Conflicts here prefer ours unless upstream's change i
 | Debug mode | `packages/coding-agent/src/modes/debug-mode/`, `packages/coding-agent/src/prompts/system/debug-mode-context.md`, `packages/coding-agent/src/session/agent-session.ts`, `packages/coding-agent/src/slash-commands/builtin-registry.ts` |
 | Local discovery + two-level scan | `packages/coding-agent/src/discovery/helpers.ts`, `packages/coding-agent/src/discovery/index.ts`, `packages/coding-agent/src/discovery/pi.ts` |
 | Skill grouping | `packages/coding-agent/src/capability/skill.ts`, `packages/coding-agent/src/modes/components/extensions/state-manager.ts`, `packages/tui/src/overlays/extensions/extension-dashboard.ts`, `packages/tui/src/overlays/extensions/extension-list.ts` |
+| ACP: session role model cycle | `packages/coding-agent/src/modes/acp/acp-agent.ts` |
 | baseUrl resolution | `packages/coding-agent/src/config/model-registry.ts` |
 | enabledModels glob matches slash-bearing model ids | `packages/coding-agent/src/config/model-resolver.ts`, `packages/coding-agent/test/model-resolver.test.ts` |
 | Zro gateway launch via the omp binary name | `docs/zro-launcher.md` |
@@ -347,6 +348,7 @@ These are owp-owned files. Conflicts here prefer ours unless upstream's change i
 | Upstream-deleted module stubs | `packages/coding-agent/src/tools/approval.ts`, `packages/coding-agent/src/tools/output-schema-validator.ts`, `packages/utils/src/sanitize-text.ts` |
 | sync-upstream skill and script | `.forklift/registry.yaml`, `.omp/rules/owp-feature-registry.md` |
 | feature-checklist extension | `.omp/extensions/feature-checklist.ts`, `.omp/extensions/owp-checklist.generated.ts` |
+| Restore-hint sentinel path in pi-utils | `packages/utils/src/dirs.ts` |
 | Cast node Blob to Web Blob for tsgo | `packages/utils/src/stream.ts` |
 | mise.toml + native rebuild docs | `mise.toml` |
 | Bazel build config (hermetic PATH, crate annotations) | `.bazelrc`, `MODULE.bazel`, `MODULE.bazel.lock` |

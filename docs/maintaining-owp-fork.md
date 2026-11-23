@@ -48,7 +48,7 @@ Update this section after each successful rebase.
 > fork/main is a linear stack of fork commits on top of `upstream/main`. The table below is **generated** from git history by `forklift render` — do not edit it by hand; run the command instead.
 
 <!-- GENERATED:fork-commits:start -->
-Total: 96 fork commits on top of `upstream/main..main`.
+Total: 105 fork commits on top of `upstream/main..main`.
 
 | Commit | Feature | Owned Files | Status |
 |--------|---------|------------|--------|
@@ -147,7 +147,16 @@ Total: 96 fork commits on top of `upstream/main..main`.
 | `9a23818570` | chore(owp): register the derived-mode module and the fork's new test | `.forklift/registry.yaml` | chore |
 | `0e328e489b` | chore(owp): render the fork table and move the expected count to 94 | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md` | chore |
 | `0e31324f1f` | owp: honour plan.enabled when a model asks for plan mode | `packages/coding-agent/src/modes/interactive-mode.ts`, `packages/coding-agent/test/modes/interactive-mode/handle-switch-mode.test.ts` | code |
-| `pending` | chore(owp): render the fork table and move the expected count to 96 | — | chore |
+| `5c7eb00753` | chore(owp): render the fork table and move the expected count to 96 | `.forklift/registry.yaml`, `AGENT.md`, `docs/maintaining-owp-fork.md` | chore |
+| `725e2709ac` | owp: match slash-bearing model ids in enabledModels globs, drop dead auth-broker memo | `packages/coding-agent/src/config/model-resolver.ts`, `packages/coding-agent/src/session/auth-broker-config.ts`, `packages/coding-agent/test/model-resolver.test.ts` | code |
+| `0a13e50b21` | owp: drop forwardBedrockUserAgent orphaned with the pi-native transport | `packages/ai/src/stream.ts` | code |
+| `2627b7a1d3` | docs(owp): register the zro launch path and glob feature, exempt the session-stats README | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/zro-launcher.md` | docs only |
+| `e70ba0d428` | feat(owp): add the /restore-sessions snooze sentinel path helper | `packages/utils/src/dirs.ts` | code |
+| `5bbc4da523` | feat(owp): ship the session-presence extension and its restore-hint startup check | `.omp/extensions/session-presence/index.ts`, `.omp/extensions/session-presence/package.json` | code |
+| `18a652be8c` | owp: silence the unused type parameter on the path-based setting shim | `packages/coding-agent/src/config/settings.ts` | code |
+| `c484de66e5` | feat(owp): rotate the opencode session on a terminal 429 (zen v2) | `.omp/extensions/opencode-zen-free-tier.ts` | code |
+| `cc787c9b24` | fix(owp): count every plan-report request role so the retry budget can decrement | `.omp/extensions/plan-report/plan-report.ts` | code |
+| `pending` | feat(acp): expose the role model cycle as an ACP config option and carry plan feedback | — | code |
 
 > **Note:** Generated from `git log upstream/main..main`. A row whose commit is still `pending` is the newest commit in the range — its hash and its file list are unknown until that commit lands, `forklift render` resolves it on the next render. Commit hashes change on every rebase — refresh this table by running `forklift render`, never by hand.
 <!-- GENERATED:fork-commits:end -->
