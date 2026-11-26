@@ -76,10 +76,7 @@ fn tool_names_the_engine_does_not_resolve_are_not_reserved() {
 		"notebook",
 		"checkpoint",
 	] {
-		assert!(
-			!names.iter().any(|name| name == tool),
-			"tool name {tool:?} must not be reserved"
-		);
+		assert!(!names.iter().any(|name| name == tool), "tool name {tool:?} must not be reserved");
 	}
 }
 

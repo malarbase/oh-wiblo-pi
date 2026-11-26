@@ -17,6 +17,7 @@ mod extendedtests;
 pub mod extensions;
 pub mod functions;
 pub mod history;
+pub mod host_commands;
 pub mod int_utils;
 pub mod interfaces;
 mod interp;

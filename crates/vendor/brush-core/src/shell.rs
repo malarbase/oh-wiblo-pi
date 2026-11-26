@@ -134,6 +134,12 @@ pub struct Shell<SE: extensions::ShellExtensions = extensions::DefaultShellExten
 	#[cfg_attr(feature = "serde", serde(skip))]
 	builtins: HashMap<String, builtins::Registration<SE>>,
 
+	/// Host commands: names resolved in-process by this shell to a callback the
+	/// embedder supplied. Kept out of a builtin registration (which carries only
+	/// `fn` pointers) because each name's handler is per-shell data.
+	#[cfg_attr(feature = "serde", serde(skip, default = "default_host_commands"))]
+	host_commands: std::sync::Arc<crate::host_commands::HostCommands>,
+
 	/// Shell program location cache.
 	program_location_cache: pathcache::PathCache,
 
@@ -198,6 +204,7 @@ impl<SE: extensions::ShellExtensions> Clone for Shell<SE> {
 			directory_stack: self.directory_stack.clone(),
 			completion_config: self.completion_config.clone(),
 			builtins: self.builtins.clone(),
+			host_commands: Arc::clone(&self.host_commands),
 			program_location_cache: self.program_location_cache.clone(),
 			last_stopwatch_time: self.last_stopwatch_time,
 			last_stopwatch_offset: self.last_stopwatch_offset,
@@ -640,6 +647,11 @@ impl<SE: extensions::ShellExtensions> Shell<SE> {
 			self.jobs.add_as_current(job);
 		}
 	}
+}
+
+#[cfg(feature = "serde")]
+fn default_host_commands() -> std::sync::Arc<crate::host_commands::HostCommands> {
+	crate::host_commands::HostCommands::default_host()
 }
 
 #[cfg(feature = "serde")]
