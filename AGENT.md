@@ -173,6 +173,7 @@ These are the paths this fork owns; prefer ours when they conflict with upstream
 - `.omp/skills/reorganize-history/SKILL.md` — reorganize-history skill — lifted into `forklift reorg` (45d420a076)
 - `.omp/skills/reorganize-history/organize.ts` — reorganize-history script — lifted into `forklift reorg` (45d420a076)
 - `.omp/commands/reorganize-fork.md` — legacy slash command for the retired reorganize-history skill (45d420a076)
+- `scripts/ci-release-build-binaries.test.ts` — Fork-only test retiring with the fork's compile knobs — it pinned transformersVersion, the bytecode-disabled child-process contract (docs/bugs/bytecode-childprocess-binding.md) and fork-specific Windows build aliases. Upstream deleted its repo script tests wholesale (6dd7ddf5fe); the fork adopted that removal instead of porting the test, and privatized resolveCrossBuild in packages/coding-agent/scripts/build-binary.ts as upstream did. No fork divergence remains; the production script scripts/ci-release-build-binaries.ts still ships and is exercised through ci:release:build-binaries.
 
 ## Fork Maintenance Situations
 The person asking for work on this fork describes **what they want**, not how the harness works. Match their request to a situation below, read that procedure, and follow it. Never ask them which command to run, which registry field to fill, or which files a feature owns — that is the procedure's work, not theirs.

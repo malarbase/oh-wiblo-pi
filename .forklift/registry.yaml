@@ -1220,6 +1220,8 @@ removals:
     reason: "reorganize-history script — lifted into `forklift reorg` (45d420a076)"
   - path: ".omp/commands/reorganize-fork.md"
     reason: "legacy slash command for the retired reorganize-history skill (45d420a076)"
+  - path: "scripts/ci-release-build-binaries.test.ts"
+    reason: "Fork-only test retiring with the fork's compile knobs — it pinned transformersVersion, the bytecode-disabled child-process contract (docs/bugs/bytecode-childprocess-binding.md) and fork-specific Windows build aliases. Upstream deleted its repo script tests wholesale (6dd7ddf5fe); the fork adopted that removal instead of porting the test, and privatized resolveCrossBuild in packages/coding-agent/scripts/build-binary.ts as upstream did. No fork divergence remains; the production script scripts/ci-release-build-binaries.ts still ships and is exercised through ci:release:build-binaries."
 
 # Owned symbols inside shared files. During rebase, take upstream structure, graft these symbols.
 owned_symbols:
