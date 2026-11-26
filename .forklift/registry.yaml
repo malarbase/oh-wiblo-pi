@@ -636,7 +636,6 @@ features:
       - "packages/coding-agent/src/tools/resolve.ts"
       - "packages/coding-agent/src/tools/tool-errors.ts"
       - "packages/coding-agent/src/tools/tts.ts"
-      - "packages/coding-agent/src/tools/xdev.ts"
       - "packages/coding-agent/src/tui/code-cell.ts"
       - "packages/coding-agent/src/tui/file-list.ts"
       - "packages/coding-agent/src/tui/hyperlink.ts"
@@ -747,6 +746,18 @@ features:
       - path: "packages/coding-agent/src/launch/broker.ts"
         upstream_removed_in: "8966bff8aa"
         note: "Upstream replaced the per-scope broker with one daemon (8966bff8aa, src/daemon/). The fork keeps the broker layer for now: adopting src/daemon/ pulls in 16 subsystems the fork never took (disasm/*, irc/*, lsp/uri + watched-files, mcp/host/*, session/transcript-index*, async/notify, exec/shell-process, cli/ps-model, tools/streaming-output, utils/text-width) at ~9,175 upstream lines with their own further deps - that is the 8296-commit gap, not a broker divergence. Fork delta is 10 lines at broker.ts:880-889 (PTY start exports SHELL in env because the `exec` wrapping defeated node-pty's `shell` option); it is obsolete under upstream's structure, which builds ProcSpec via shellProcessCommand({...}) + env: { ...shell.env, ...params.env } where procmgr's buildSpawnEnv already sets SHELL (packages/utils/src/procmgr.ts:48). So the daemon migration carries no fork code across - only the subsystem adoption. launch/client.ts, services.ts, paths.ts, ensure.ts, presence.ts, protocol.ts are byte-identical to the merge-base upstream, so they re-sync for free."
+
+  - name: "OWP xd:// transport (xdev.ts)"
+    description: "Tool mounting and dispatch through `write xd://<tool>` — the fork's pre-command-transport design. Upstream replaced it with a bash command transport (src/tools/tool-commands.ts, mounted commands invoked as bare leading words in a bash run); the fork keeps xdev.ts as an acknowledged port of the earlier organization rather than adopting the command transport."
+    owned_paths:
+      - "packages/coding-agent/src/tools/xdev.ts"
+    protecting_tests:
+      - "packages/coding-agent/test/write-xdev-dispatch.test.ts"
+    upstream_deleted_paths:
+      - path: "packages/coding-agent/src/tools/xdev.ts"
+        upstream_removed_in: "ad9206d87c"
+        note: "Upstream replaced the xd:// device dispatch with a bash command transport: tools mount as session commands and a `bash` run parses a leading tool word, so xdev.ts/ydev.ts were deleted. The fork keeps xdev.ts because its tool tree has no command transport at all - no call site consults isMountableAsToolCommand, and discoverable built-ins/custom tools mount under `xd://` (tools/index.ts:941) - so adopting tool-commands.ts would import 522 inert lines plus a dependency chain that cannot build in this fork: its native binding shellReservedCommandNames() aggregates the bash engine's reserved words, intrinsic ids, tool names and self shells, but vendored brush-core exposes none of those lists (Shell::get_keywords is pub(crate); builtins is a private HashMap with no iterator), and upstream's own equivalents live in shell-engine modules the fork never ported (bash/syntax.rs, tools.rs, IntrinsicId, sys/shebang.rs). Measured before abandoning the port: two of the adopted dependencies duplicated fork utilities already (utils/sixel.ts exports the same sanitizeWithOptionalSixelPassthrough), and upstream's spill-url.ts encodes `local://N.log` while this fork spells artifacts `artifact://N` (session/artifacts.ts names them {id}.{toolType}.log and is read back through artifact://), so the adopted output formatter was unusable as shipped. The experiment was reverted; the one fork improvement worth keeping - resolveRequiredXdevTool's 'exists but is not active' message that stops dead retries - already lives in the fork's own code."
+    liveness_exempt: "xd:// transport is the fork's active tool-mounting design (tools/index.ts createTools), not an orphaned copy"
 
   - name: "OWP natives package"
     owned_paths:
@@ -998,7 +1009,6 @@ features:
       - "packages/coding-agent/test/tools/web-search-serpapi.test.ts"
       - "packages/coding-agent/test/vibe/vibe-runtime.test.ts"
       - "packages/coding-agent/test/web/search/fork-engines.test.ts"
-      - "packages/coding-agent/test/write-xdev-dispatch.test.ts"
     protecting_tests:
       - "packages/coding-agent/test/settings-provenance.test.ts"
       - "packages/coding-agent/test/tools/index.test.ts"
