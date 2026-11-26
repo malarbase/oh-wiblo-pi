@@ -829,12 +829,14 @@ features:
       - "crates/pi-natives/src/shell/commands.rs"
       - "crates/pi-shell/src/host.rs"
       - "crates/pi-shell/src/shell.rs"
+      - "crates/pi-shell/tests/shell_names.rs"
       - "crates/pi-shell/tests/host_commands.rs"
       - "crates/vendor/brush-core/src/host_commands.rs"
       - "crates/vendor/brush-core/src/shell/builder.rs"
       - "crates/vendor/brush-core/src/shell/builtin_registry.rs"
     protecting_tests:
       - "crates/pi-shell/tests/host_commands.rs"
+      - "crates/pi-shell/tests/shell_names.rs"
     coverage_exempt: "proven with real shell runs (dispatch with argv, shadowing a PATH binary, overriding a fork builtin, exit status through a pipeline, stdin only on a bare '-', an unconfigured shell unchanged); napi wiring is exercised by the rebuilt addon and the TS transport that installs it"
 
   - name: "OWP scripts"
