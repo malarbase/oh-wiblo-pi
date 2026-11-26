@@ -118,3 +118,64 @@ async fn unconfigured_name_still_runs_the_real_command() {
 
 	assert_eq!(output.trim(), "hello", "an unconfigured shell runs builtins as before");
 }
+
+#[tokio::test]
+async fn handler_receives_the_invoking_name_and_cwd() {
+	// The TS transport resolves a tool from the request, so the engine must hand
+	// over which command was invoked and where it ran.
+	let mut commands = brush_core::host_commands::HostCommands::none();
+	commands.enable();
+	let seen_names = Arc::new(Mutex::new(Vec::new()));
+	let seen_cwds = Arc::new(Mutex::new(Vec::new()));
+	let names = Arc::clone(&seen_names);
+	let cwds = Arc::clone(&seen_cwds);
+	commands.insert(
+		"greptool",
+		Arc::new(move |invocation| {
+			names.lock().unwrap().push(invocation.name.clone());
+			cwds.lock().unwrap().push(invocation.cwd.clone());
+			Box::pin(async move {
+				HostCommandResult { exit_code: 0, stdout: String::new(), stderr: String::new() }
+			}) as Pin<Box<_>>
+		}),
+	);
+
+	run_with_commands("greptool -n foo", commands).await;
+
+	assert_eq!(
+		seen_names.lock().unwrap().as_slice(),
+		&["greptool".to_string()],
+		"the request identifies the command the shell resolved, not argv[0]"
+	);
+	assert!(
+		seen_cwds.lock().unwrap().iter().all(|cwd| !cwd.is_empty()),
+		"the command's working directory is handed to the handler"
+	);
+}
+
+#[tokio::test]
+async fn stdin_reaches_the_handler_only_when_argv_asks_for_it() {
+	// A tool command that reads a pipeline passes a bare `-`; one that does not
+	// must not block on the command's stdin at all.
+	let mut commands = brush_core::host_commands::HostCommands::none();
+	commands.enable();
+	let seen_stdin = Arc::new(Mutex::new(Vec::new()));
+	let stdin_writes = Arc::clone(&seen_stdin);
+	commands.insert(
+		"titlecase",
+		Arc::new(move |invocation| {
+			stdin_writes.lock().unwrap().push(invocation.stdin.clone());
+			Box::pin(async move {
+				HostCommandResult { exit_code: 0, stdout: String::new(), stderr: String::new() }
+			}) as Pin<Box<_>>
+		}),
+	);
+
+	run_with_commands("titlecase - <<< 'piped input'", commands).await;
+
+	assert_eq!(
+		seen_stdin.lock().unwrap().as_slice(),
+		&["piped input\n".to_string()],
+		"a bare `-` collects the pipeline's stdin"
+	);
+}

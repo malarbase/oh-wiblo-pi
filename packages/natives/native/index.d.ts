@@ -4619,6 +4619,11 @@ export interface ShellExecuteOptions {
   signal?: unknown
   /** Filesystem backing the command (native when absent). */
   filesystem?: ShellFilesystem
+  /**
+   * Host commands resolvable during this run: the tool commands of the
+   * command transport, with the handler they run.
+   */
+  commands?: ShellCommands
 }
 
 /** One host text file a command changed, as `onFileChange` receives it. */

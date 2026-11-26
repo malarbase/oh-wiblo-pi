@@ -24,11 +24,24 @@ pub struct HostCommandResult {
 	pub stderr:    String,
 }
 
-/// What the engine handed a host command: its name and argv, without `argv[0]`.
+/// What the engine handed a host command: its name and argv, plus the shell
+/// state the handler needs to resolve the tool.
 pub struct HostCommandInvocation {
-	/// `argv[0]`-stripped arguments.
-	pub args: Vec<String>,
+	/// The command name as invoked (`argv[0]`), which identifies the handler.
+	pub name:  String,
+	/// Arguments after the command name.
+	pub args:  Vec<String>,
+	/// Shell working directory at invocation time.
+	pub cwd:   String,
+	/// UTF-8 stdin read to EOF when the command asked for it.
+	pub stdin: String,
 }
+
+/// Largest stdin passed to a handler, in bytes.
+///
+/// A tool command's input arrives through a pipe, so an unbounded read would
+/// let one command consume the session.
+pub const STDIN_LIMIT_BYTES: usize = 16 * 1024 * 1024;
 
 /// Handler signature for one host command.
 ///

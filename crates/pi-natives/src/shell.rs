@@ -1,5 +1,6 @@
 //! Brush-based shell execution exported via N-API.
 
+pub mod commands;
 pub mod vfs;
 
 use std::{
@@ -18,13 +19,13 @@ use napi::{
 };
 use napi_derive::napi;
 use pi_shell::{
-	MinimizerResult as CoreMinimizerResult, PipeTaps, Shell as CoreShell,
+	HostCommands, MinimizerResult as CoreMinimizerResult, PipeTaps, Shell as CoreShell,
 	ShellExecuteOptions as CoreShellExecuteOptions, ShellOptions as CoreShellOptions,
 	ShellRunOptions as CoreShellRunOptions, ShellRunResult as CoreShellRunResult,
 	execute_shell as core_execute_shell, minimizer,
 };
 
-use self::vfs::ShellFilesystem;
+use self::{commands::ShellCommands, vfs::ShellFilesystem};
 use crate::task;
 
 /// Expand Windows 8.3 components without resolving symlinks or junctions.
@@ -118,6 +119,9 @@ pub struct ShellOptions {
 	pub minimizer:     Option<MinimizerOptions>,
 	/// Filesystem backing every run of this session (native when absent).
 	pub filesystem:    Option<ShellFilesystem>,
+	/// Host commands resolvable in every run of this session: the tool commands
+	/// of the command transport, with the handler they run.
+	pub commands:      Option<ShellCommands>,
 }
 
 impl From<ShellOptions> for CoreShellOptions {
@@ -127,6 +131,9 @@ impl From<ShellOptions> for CoreShellOptions {
 			snapshot_path: value.snapshot_path,
 			minimizer:     value.minimizer.map(Into::into),
 			filesystem:    value.filesystem.map_or_default(ShellFilesystem::into_fs),
+			commands:      value
+				.commands
+				.map_or_else(HostCommands::none, |commands| commands.into_commands()),
 		}
 	}
 }
@@ -253,6 +260,9 @@ pub struct ShellExecuteOptions<'env> {
 	pub signal:        Option<Unknown<'env>>,
 	/// Filesystem backing the command (native when absent).
 	pub filesystem:    Option<ShellFilesystem>,
+	/// Host commands resolvable during this run: the tool commands of the
+	/// command transport, with the handler they run.
+	pub commands:      Option<ShellCommands>,
 }
 
 /// Telemetry for a single minimization.
@@ -425,6 +435,9 @@ pub fn execute_shell<'env>(
 		snapshot_path: options.snapshot_path,
 		minimizer:     options.minimizer.map(Into::into),
 		filesystem:    options.filesystem.map_or_default(ShellFilesystem::into_fs),
+		commands:      options
+			.commands
+			.map_or_else(HostCommands::none, |commands| commands.into_commands()),
 	};
 	task::future(env, "shell.execute", async move {
 		let (chunk_tx, drain_handle) = bridge_chunks(on_chunk);
