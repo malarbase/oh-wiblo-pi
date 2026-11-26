@@ -48,7 +48,7 @@ Update this section after each successful rebase.
 > fork/main is a linear stack of fork commits on top of `upstream/main`. The table below is **generated** from git history by `forklift render` — do not edit it by hand; run the command instead.
 
 <!-- GENERATED:fork-commits:start -->
-Total: 111 fork commits on top of `upstream/main..main`.
+Total: 113 fork commits on top of `upstream/main..main`.
 
 | Commit | Feature | Owned Files | Status |
 |--------|---------|------------|--------|
@@ -162,7 +162,9 @@ Total: 111 fork commits on top of `upstream/main..main`.
 | `2721136be2` | owp: adopt upstream's removal of the fork-only ci-release build test | `.forklift/registry.yaml`, `packages/coding-agent/scripts/build-binary.ts`, `scripts/ci-release-build-binaries.test.ts` | code |
 | `6cfc366bee` | owp: adopt upstream's summary.rs content under the fork's crate layout | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `crates/pi-natives/src/summary.rs`, `docs/maintaining-owp-fork.md` | code |
 | `38a4db2200` | owp: acknowledge the broker port instead of migrating to upstream's daemon | `.forklift/registry.yaml`, `docs/maintaining-owp-fork.md` | docs only |
-| `pending` | owp: register the ci-release build test removal | — | docs only |
+| `d3f07dfd78` | owp: register the ci-release build test removal | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md` | docs only |
+| `c09faa3170` | owp: register the xd:// transport as an acknowledged port of the pre-command-transport organization | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md` | docs only |
+| `pending` | chore(owp): rebaseline the fork commit count to 113 | — | chore |
 
 > **Note:** Generated from `git log upstream/main..main`. A row whose commit is still `pending` is the newest commit in the range — its hash and its file list are unknown until that commit lands, `forklift render` resolves it on the next render. Commit hashes change on every rebase — refresh this table by running `forklift render`, never by hand.
 <!-- GENERATED:fork-commits:end -->
