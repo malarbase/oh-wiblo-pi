@@ -325,20 +325,17 @@ features:
       - "packages/utils/src/env.ts"
     obsoleted_fixes: []
   - name: "Build dist/owp as primary output"
+    coverage_exempt: "build script driven by the packaging pipeline (ci:release:build-binaries, metaharness); upstream deleted the repo script tests in 6dd7ddf5fe and privatized resolveCrossBuild, which matches the fork"
     liveness_exempt: "Release build script spawned by the packaging pipeline, never imported"
     owned_paths:
       - "packages/coding-agent/scripts/build-binary.ts"
-    protecting_tests:
-      - "scripts/ci-release-build-binaries.test.ts"
 
   - name: "Compiled-binary boot fixes (bytecode ESM + addon archive extraction)"
+    coverage_exempt: "compile contract verified by the release pipeline (ci-release-build-binaries) and the boot smoke probe; upstream removed the script-level test in 6dd7ddf5fe so no fork-side test is retained"
     description: "Fork-side ports of upstream fixes that landed without syncing: 020ed9fdc1 (compile with format:\"esm\" so import.meta.resolve in bundled deps survives bytecode lowering) and cc258b1757 (tar.gz embedded-addon extraction in loader-state.js). Both converge with upstream at next sync."
     owned_paths:
       - "packages/coding-agent/scripts/compile-binary.ts"
       - "packages/natives/native/loader-state.js"
-      - "scripts/ci-release-build-binaries.test.ts"
-    protecting_tests:
-      - "scripts/ci-release-build-binaries.test.ts"
     obsoleted_fixes:
       - pre_rebase_hash: "64c020a8185329f64ea9610ab9a37c89c6187662"
         note: "this hash is the fork-side port itself (still an ancestor of main as of 2026-10-01); it is recorded here so upstream converging on the same fix does not raise a dropped-commit warning"
