@@ -754,6 +754,7 @@ These upstream paths are intentionally absent from owp. `forklift sync --verify`
 - `.omp/skills/reorganize-history/SKILL.md` — reorganize-history skill — lifted into `forklift reorg` (45d420a076)
 - `.omp/skills/reorganize-history/organize.ts` — reorganize-history script — lifted into `forklift reorg` (45d420a076)
 - `.omp/commands/reorganize-fork.md` — legacy slash command for the retired reorganize-history skill (45d420a076)
+- `packages/coding-agent/src/tools/doc-topics.ts` — adopted with the tool command transport, then dropped: the fork has no consumer for it. Its purpose is inlining help:// doc topics when `read` is not active, which belongs to an upstream integration the fork has not taken - registering a module nothing imports would only earn it protection it cannot justify. Delete it again if a later adoption brings it back.
 - `scripts/ci-release-build-binaries.test.ts` — Fork-only test retiring with the fork's compile knobs — it pinned transformersVersion, the bytecode-disabled child-process contract (docs/bugs/bytecode-childprocess-binding.md) and fork-specific Windows build aliases. Upstream deleted its repo script tests wholesale (6dd7ddf5fe); the fork adopted that removal instead of porting the test, and privatized resolveCrossBuild in packages/coding-agent/scripts/build-binary.ts as upstream did. No fork divergence remains; the production script scripts/ci-release-build-binaries.ts still ships and is exercised through ci:release:build-binaries.
 
 ## Escalation Format
