@@ -48,7 +48,7 @@ Update this section after each successful rebase.
 > fork/main is a linear stack of fork commits on top of `upstream/main`. The table below is **generated** from git history by `forklift render` — do not edit it by hand; run the command instead.
 
 <!-- GENERATED:fork-commits:start -->
-Total: 119 fork commits on top of `upstream/main..main`.
+Total: 121 fork commits on top of `upstream/main..main`.
 
 | Commit | Feature | Owned Files | Status |
 |--------|---------|------------|--------|
@@ -170,7 +170,9 @@ Total: 119 fork commits on top of `upstream/main..main`.
 | `f6e52f650b` | owp: register the native bridge and pin the reserved-names contract | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `crates/pi-shell/tests/shell_names.rs`, `docs/maintaining-owp-fork.md` | code |
 | `3e0dcb0490` | owp: add the shell host-command seam for tool commands | `crates/pi-shell/src/host.rs`, `crates/pi-shell/src/lib.rs`, `crates/pi-shell/src/shell.rs`, `crates/pi-shell/tests/host_commands.rs`, `crates/pi-shell/tests/shell_names.rs`, … (5 more) | code |
 | `fa418f4e60` | owp: export the shell host-command seam across napi | `crates/pi-natives/src/shell.rs`, `crates/pi-natives/src/shell/commands.rs`, `crates/pi-shell/src/host.rs`, `crates/pi-shell/src/lib.rs`, `crates/pi-shell/tests/host_commands.rs`, … (2 more) | code |
-| `pending` | owp: register the shell host-command seam | — | docs only |
+| `03b7dd168c` | owp: register the shell host-command seam | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md` | docs only |
+| `0490222bfe` | owp: keep the reserved-names suite under the seam feature | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md` | docs only |
+| `pending` | owp: wire the tool command transport end to end | — | code |
 
 > **Note:** Generated from `git log upstream/main..main`. A row whose commit is still `pending` is the newest commit in the range — its hash and its file list are unknown until that commit lands, `forklift render` resolves it on the next render. Commit hashes change on every rebase — refresh this table by running `forklift render`, never by hand.
 <!-- GENERATED:fork-commits:end -->

@@ -747,8 +747,29 @@ features:
         upstream_removed_in: "8966bff8aa"
         note: "Upstream replaced the per-scope broker with one daemon (8966bff8aa, src/daemon/). The fork keeps the broker layer for now: adopting src/daemon/ pulls in 16 subsystems the fork never took (disasm/*, irc/*, lsp/uri + watched-files, mcp/host/*, session/transcript-index*, async/notify, exec/shell-process, cli/ps-model, tools/streaming-output, utils/text-width) at ~9,175 upstream lines with their own further deps - that is the 8296-commit gap, not a broker divergence. Fork delta is 10 lines at broker.ts:880-889 (PTY start exports SHELL in env because the `exec` wrapping defeated node-pty's `shell` option); it is obsolete under upstream's structure, which builds ProcSpec via shellProcessCommand({...}) + env: { ...shell.env, ...params.env } where procmgr's buildSpawnEnv already sets SHELL (packages/utils/src/procmgr.ts:48). So the daemon migration carries no fork code across - only the subsystem adoption. launch/client.ts, services.ts, paths.ts, ensure.ts, presence.ts, protocol.ts are byte-identical to the merge-base upstream, so they re-sync for free."
 
+  - name: "Tool command transport (bash commands)"
+    description: "The upstream command transport adopted on top of the fork's own host-command seam: discoverable tools mount as commands a bash run resolves by leading word. The fork's stack is upstream's modules plus the wiring the fork needed — the engine seam (Shell host-command seam feature), specialToolCommands presented over the fork's xd:// devices rather than upstream's standalone resolve/reject/propose tools, and tools.commands (default off) so no session changes mounting without opting in."
+    owned_paths:
+      - "packages/coding-agent/src/tools/tool-commands.ts"
+      - "packages/coding-agent/src/tools/streaming-output.ts"
+      - "packages/coding-agent/src/tools/output-meta-format.ts"
+      - "packages/coding-agent/src/tools/grouped-file-output.ts"
+      - "packages/coding-agent/src/tools/hashline-format.ts"
+      - "packages/coding-agent/src/exec/tool-cli.ts"
+      - "packages/coding-agent/src/exec/tool-command-host.ts"
+      - "packages/coding-agent/src/eval/tool-bridge-policy.ts"
+      - "packages/coding-agent/src/utils/tool-wire-name.ts"
+      - "packages/coding-agent/src/exec/bash-executor.ts"
+      - "packages/coding-agent/src/tools/bash.ts"
+      - "packages/coding-agent/src/tools/settings.ts"
+      - "packages/coding-agent/src/prompts/system/tool-command-catalog.md"
+      - "packages/coding-agent/src/prompts/system/tool-command-description-cut.md"
+    protecting_tests:
+      - "packages/coding-agent/test/tools/index.test.ts"
+    coverage_exempt: "dispatch is exercised at runtime by tools/index.test.ts and the bash tool's tool-command path; output-meta-format's notices are covered by the streaming-output contract it renders"
+
   - name: "OWP xd:// transport (xdev.ts)"
-    description: "Tool mounting and dispatch through `write xd://<tool>` — the fork's pre-command-transport design. Upstream replaced it with a bash command transport (src/tools/tool-commands.ts, mounted commands invoked as bare leading words in a bash run); the fork keeps xdev.ts as an acknowledged port of the earlier organization rather than adopting the command transport."
+    description: "Tool mounting and dispatch through `write xd://<tool>` — the fork's default transport. Upstream replaced it with a bash command transport (Tool command transport, above); both now live in the fork, xdev as the default and the command transport opt-in per session."
     owned_paths:
       - "packages/coding-agent/src/tools/xdev.ts"
     protecting_tests:
