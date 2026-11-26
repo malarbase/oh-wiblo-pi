@@ -5027,8 +5027,14 @@ export interface ShellOptions {
 }
 
 /**
- * Every name the engine resolves before a session command (reserved words,
- * shell builtins, pi shell tools, in-process utilities, bash/sh/zsh).
+ * Every name the engine resolves before a session command (bash reserved
+ * words, builtins, pi's in-process utility tools, and the shells the engine
+ * runs itself), sorted.
+ *
+ * The bash transport gates tool-command mounting on this: a command word the
+ * shell claims itself can never be a mounted tool. Derived from the engine's
+ * own registries (brush-core's keyword table plus the builtins' name keys), so
+ * a new builtin is reflected without a second edit here.
  */
 export declare function shellReservedCommandNames(): Array<string>
 
@@ -5357,11 +5363,14 @@ export interface SummaryOptions {
   minBodyLines?: number
   /** Minimum total comment lines before eliding a multiline block comment. */
   minCommentLines?: number
-  /** Target visible-line count for BFS unfold. None or 0 disables BFS. */
+  /**
+   * Target visible-line count for BFS unfold. `None` or `0` keeps only
+   * the outermost elisions (no progressive unfolding).
+   */
   unfoldUntilLines?: number
   /**
-   * Hard ceiling for BFS unfold. Defaults to `unfold_until_lines * 2` when
-   * omitted.
+   * Hard ceiling for BFS unfold. Defaults to `unfold_until_lines * 2`
+   * when omitted.
    */
   unfoldLimitLines?: number
 }
