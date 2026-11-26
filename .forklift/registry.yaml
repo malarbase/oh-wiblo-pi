@@ -812,7 +812,16 @@ features:
       - "packages/catalog/test/build.test.ts"
 
   - name: "OWP Rust crates"
-    owned_paths: []
+    description: "Fork-owned Rust: the pi_* crate layout (upstream renamed to omp_*), the shell-reserved-command-name bridge added for the tool-command transport, and the vendored brush-core visibility widening that bridge required."
+    owned_paths:
+      - "crates/pi-natives/src/shell.rs"
+      - "crates/pi-shell/src/lib.rs"
+      - "crates/vendor/brush-core/src/keywords.rs"
+      - "crates/vendor/brush-core/src/lib.rs"
+      - "crates/vendor/brush-core/src/shell.rs"
+    protecting_tests:
+      - "crates/pi-shell/tests/shell_names.rs"
+    coverage_exempt: "the bridge is exercised at runtime by the TS tool-command layer and cargo check/test:rs; brush-core changes are visibility-only (pub(crate) -> pub) with no behavioral change to guard"
 
   - name: "OWP scripts"
     owned_paths:
