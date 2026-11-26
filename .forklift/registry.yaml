@@ -744,6 +744,9 @@ features:
       - path: "packages/coding-agent/src/utils/sixel.ts"
         upstream_removed_in: "0d6dbd32fc"
         note: "upstream deleted this module after the fork's merge-base; the fork keeps its copy until it migrates to upstream's new layout"
+      - path: "packages/coding-agent/src/launch/broker.ts"
+        upstream_removed_in: "8966bff8aa"
+        note: "Upstream replaced the per-scope broker with one daemon (8966bff8aa, src/daemon/). The fork keeps the broker layer for now: adopting src/daemon/ pulls in 16 subsystems the fork never took (disasm/*, irc/*, lsp/uri + watched-files, mcp/host/*, session/transcript-index*, async/notify, exec/shell-process, cli/ps-model, tools/streaming-output, utils/text-width) at ~9,175 upstream lines with their own further deps - that is the 8296-commit gap, not a broker divergence. Fork delta is 10 lines at broker.ts:880-889 (PTY start exports SHELL in env because the `exec` wrapping defeated node-pty's `shell` option); it is obsolete under upstream's structure, which builds ProcSpec via shellProcessCommand({...}) + env: { ...shell.env, ...params.env } where procmgr's buildSpawnEnv already sets SHELL (packages/utils/src/procmgr.ts:48). So the daemon migration carries no fork code across - only the subsystem adoption. launch/client.ts, services.ts, paths.ts, ensure.ts, presence.ts, protocol.ts are byte-identical to the merge-base upstream, so they re-sync for free."
 
   - name: "OWP natives package"
     owned_paths:
