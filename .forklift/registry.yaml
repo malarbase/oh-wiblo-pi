@@ -463,10 +463,15 @@ features:
     protecting_tests:
       - "test/session/skill-rediscovery-new-session.test.ts"
 
-  - name: "Work around zlob/zig build failure on macOS 26"
+  - name: "Native bridge for code summaries (crates/pi-natives)"
+    description: "N-API bridge exposing pi-ast's code-summary and parse-status seams to TS (packages/coding-agent/src/tools/read-summary.ts, packages/coding-agent/src/edit/auto-repair.ts). Content tracks upstream's crates/natives/src/summary.rs verbatim apart from the fork's crate naming (pi_ast vs omp_ast)."
     owned_paths:
       - "crates/pi-natives/src/summary.rs"
-    coverage_exempt: "Rust build workaround in crates/pi-natives - guarded by the cargo build, not by a JS unit test"
+    coverage_exempt: "Rust n-API bridge - guarded by cargo check -p pi-natives and the TS consumers' runtime behavior, not by a JS unit test"
+    upstream_deleted_paths:
+      - path: "crates/pi-natives/src/summary.rs"
+        upstream_removed_in: "35d76ddd82"
+        note: "Upstream renamed the crates to omp-* and folded walker/watch into omp-xfs (35d76ddd82), moving this file to crates/natives/src/summary.rs (R091, same code). The fork keeps it under the pre-rename pi-* layout; the rename itself spans 107 files (all crate deps, build scripts, CI) and is deliberately deferred, so the port is kept rather than adopting the rename wholesale. Content was re-synced from upstream's version on 2026-11-26 with only the pi_ast::/omp_ast:: tokens differing; the macOS zlob/zig workaround attributed to this file earlier was a mislabel and lives in Cargo.toml plus packages/natives/scripts/build-native.ts (c84d4d558e)."
 
   - name: "OWP workspace and plans"
     owned_paths:

@@ -342,7 +342,7 @@ These are owp-owned files. Conflicts here prefer ours unless upstream's change i
 | Use jiti with virtualModules in custom command loader | `packages/coding-agent/src/extensibility/custom-commands/loader.ts` |
 | Fix isBunBinary in compiled binary | `packages/utils/src/env.ts` |
 | Build dist/owp as primary output | `packages/coding-agent/scripts/build-binary.ts` |
-| Compiled-binary boot fixes (bytecode ESM + addon archive extraction) | `packages/coding-agent/scripts/compile-binary.ts`, `packages/natives/native/loader-state.js`, `scripts/ci-release-build-binaries.test.ts` |
+| Compiled-binary boot fixes (bytecode ESM + addon archive extraction) | `packages/coding-agent/scripts/compile-binary.ts`, `packages/natives/native/loader-state.js` |
 | Fix plan-mode approval UI + omp bin entry + ETXTBSY fix | `packages/coding-agent/package.json`, `packages/coding-agent/src/extensibility/custom-commands/bundled/install-binary/index.ts`, `packages/coding-agent/src/modes/controllers/event-controller.ts`, `packages/coding-agent/test/tools/bash-interceptor.test.ts` |
 | Google search provider + hashline recovery + mode fixes | `.omp/extensions/pi-peon/`, `.omp/skills/owp-developer/`, `packages/coding-agent/src/modes/interactive-mode.ts`, `packages/coding-agent/src/web/search/index.ts`, `packages/coding-agent/src/web/search/providers/base.ts`, `packages/coding-agent/src/web/search/providers/google-selectors.json` |
 | Upstream-deleted module stubs | `packages/coding-agent/src/tools/approval.ts`, `packages/coding-agent/src/tools/output-schema-validator.ts`, `packages/utils/src/sanitize-text.ts` |
@@ -359,7 +359,7 @@ These are owp-owned files. Conflicts here prefer ours unless upstream's change i
 | MiMo-Code edit mode | `packages/coding-agent/src/edit/index.ts`, `packages/coding-agent/src/edit/modes/mimo.ts`, `packages/coding-agent/src/utils/edit-mode.ts`, `packages/tui/src/tools/edit.ts` |
 | Archive skill-group-toggle openspec spec | `openspec/specs/skill-group-toggle/spec.md` |
 | Rediscover skills on /new after ECC toggles | `packages/coding-agent/src/capability/skill.ts`, `packages/coding-agent/src/config/settings-schema.ts`, `packages/coding-agent/src/sdk.ts`, `packages/coding-agent/src/session/agent-session.ts` |
-| Work around zlob/zig build failure on macOS 26 | `crates/pi-natives/src/summary.rs` |
+| Native bridge for code summaries (crates/pi-natives) | `crates/pi-natives/src/summary.rs` |
 | OWP workspace and plans | `.omp/extensions/`, `.omp/plans/`, `.omp/rules/`, `.omp/settings.json` |
 | OWP Claude workspace | `.claude/` |
 | OWP skills | `.omp/skills/google-ai-research/`, `.omp/skills/onboard-provider/`, `.omp/skills/owp-developer/`, `.omp/skills/skill-installer/`, `.omp/skills/tmux-debug/` |

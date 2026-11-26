@@ -48,7 +48,7 @@ Update this section after each successful rebase.
 > fork/main is a linear stack of fork commits on top of `upstream/main`. The table below is **generated** from git history by `forklift render` — do not edit it by hand; run the command instead.
 
 <!-- GENERATED:fork-commits:start -->
-Total: 107 fork commits on top of `upstream/main..main`.
+Total: 108 fork commits on top of `upstream/main..main`.
 
 | Commit | Feature | Owned Files | Status |
 |--------|---------|------------|--------|
@@ -158,7 +158,8 @@ Total: 107 fork commits on top of `upstream/main..main`.
 | `cc787c9b24` | fix(owp): count every plan-report request role so the retry budget can decrement | `.omp/extensions/plan-report/plan-report.ts` | code |
 | `af279e3575` | feat(acp): expose the role model cycle as an ACP config option and carry plan feedback | `packages/coding-agent/src/modes/acp/acp-agent.ts`, `packages/coding-agent/test/acp-agent.test.ts`, `packages/coding-agent/test/acp-event-mapper.test.ts`, `packages/coding-agent/test/acp-lazy-startup.test.ts` | code |
 | `107de6c438` | chore(owp): register the ACP role-cycle feature and restore-hint path helper, re-render the fork table | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md` | chore |
-| `pending` | chore(owp): rebaseline the fork commit count to 107 | — | chore |
+| `1064e98102` | chore(owp): rebaseline the fork commit count to 107 | `.forklift/registry.yaml`, `AGENT.md`, `docs/maintaining-owp-fork.md` | chore |
+| `pending` | owp: adopt upstream's removal of the fork-only ci-release build test | — | code |
 
 > **Note:** Generated from `git log upstream/main..main`. A row whose commit is still `pending` is the newest commit in the range — its hash and its file list are unknown until that commit lands, `forklift render` resolves it on the next render. Commit hashes change on every rebase — refresh this table by running `forklift render`, never by hand.
 <!-- GENERATED:fork-commits:end -->
