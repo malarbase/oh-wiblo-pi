@@ -83,6 +83,8 @@ import { TodoTool } from "./todo";
 import { WriteTool } from "./write";
 import { WaitTool } from "./wait";
 import { isMountableUnderXdev, resolveXdevTool, type XdevState } from "./xdev";
+import { cfgToolsCommands } from "./settings";
+import { isMountableAsToolCommand, resolveToolCommand, type ToolCommandState } from "./tool-commands";
 import { YieldTool } from "./yield";
 
 import {
@@ -380,6 +382,8 @@ export interface ToolSession {
 	toolRegistry?: Map<string, Tool>;
 	/** `xd://` presentation state backed by {@link toolRegistry}. */
 	xdev?: XdevState;
+	/** Tool-command presentation state backed by {@link toolRegistry}. */
+	toolCommands?: ToolCommandState;
 	/**
 	 * Set when this session's `write` tool was granted only as the `xd://`
 	 * transport: `write xd://<tool>` dispatches mounted devices and `local://`
@@ -863,9 +867,25 @@ export function createXdevState(
 	return state;
 }
 
-/**
- * Create tools from BUILTIN_TOOLS registry.
- */
+/** Allocates tool command presentation state over the session's canonical tool map. */
+export function createToolCommandState(
+	session: ToolSession,
+	tools: Map<string, Tool>,
+	builtInNames: Set<string>,
+	mountedNames: Set<string> = new Set(),
+): ToolCommandState {
+	const state: ToolCommandState = {
+		tools,
+		mountedNames,
+		builtInNames,
+		isActive: name => session.isToolActive?.(name) === true,
+		// Card rendering reads the same predicate as execution: mounted commands
+		// plus active top-level tools.
+		resolve: name => resolveToolCommand(state, name),
+	};
+	return state;
+}
+
 export async function createTools(session: ToolSession, toolNames?: string[]): Promise<Tool[]> {
 	const restrictToolNames = session.restrictToolNames === true;
 	const { requestedTools, names } = await resolveBuiltinToolPlan(session, toolNames);
@@ -936,6 +956,26 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		}
 	}
 
+	// Tool commands mount only when the session opted in AND the shell can run
+	// them: the command transport lives inside `bash`, so a session without it
+	// keeps every enabled tool top-level.
+	const toolCommandsEnabled =
+		!restrictToolNames && cfgToolsCommands.get(session.settings) && tools.some(tool => tool.name === "bash");
+	if (toolCommandsEnabled) {
+		const mountBuiltinTools = requestedTools === undefined;
+		const mountedNames = new Set<string>();
+		const kept: Tool[] = [];
+		for (const tool of tools) {
+			// `isMountableAsToolCommand` already refuses a name the shell
+			// resolves itself (a reserved word, a fork builtin such as `grep`),
+			// so a tool that could never dispatch is never hidden by mounting.
+			const mountable = mountBuiltinTools && isMountableAsToolCommand(tool) && tool.name in BUILTIN_TOOLS;
+			if (mountable) mountedNames.add(tool.name);
+			else kept.push(tool);
+		}
+		session.toolCommands = createToolCommandState(session, toolRegistry, builtInNames, mountedNames);
+		tools = kept;
+	}
 	// Ordinary sessions use xd:// for discoverable built-ins, custom tools, and
 	// MCP tools. Structured children must expose only their host-provided names,
 	// so never allocate a registry that later SDK assembly could populate.
@@ -1002,7 +1042,7 @@ export type {
 	CollapsedTodoSelection,
 } from "@oh-my-pi/pi-tui/tools/todo";
 export type { ThinkRenderArgs } from "@oh-my-pi/pi-tui/tools/think";
-export type { ResolutionDeviceName, ResolveDetails } from "@oh-my-pi/pi-tui/tools/resolve";
+export type { ResolutionDeviceName, ResolveDetails } from "./resolve";
 export type {
 	GhToolDetails,
 	GhPrCheckoutSummary,

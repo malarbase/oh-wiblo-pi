@@ -773,7 +773,6 @@ export async function saveOutputArtifact(session: ToolSession, text: string): Pr
 		return undefined;
 	}
 }
-
 // =============================================================================
 // TailBuffer — ring-style tail buffer with lazy joining
 // =============================================================================

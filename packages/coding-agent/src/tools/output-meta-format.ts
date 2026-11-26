@@ -55,6 +55,12 @@ export interface LimitsMeta {
 	};
 }
 
+/** LSP diagnostic info (for edit/write tools). */
+export interface DiagnosticMeta {
+	summary: string;
+	messages: string[];
+}
+
 /** The bash minimizer rewrote this output (`filter` label, raw vs minimized bytes); `artifactId` holds the raw capture. */
 export interface MinimizedMeta {
 	filter: string;
@@ -72,7 +78,7 @@ export interface OutputMeta {
 	/** The output is a bounded page its `source` re-reads with line selectors; spill-to-artifact skips it. */
 	pagedSource?: true;
 	/** LSP diagnostic info (for edit/write tools). */
-	diagnostics?: { summary: string; messages: string[] };
+	diagnostics?: DiagnosticMeta;
 	limits?: LimitsMeta;
 	minimized?: MinimizedMeta;
 }

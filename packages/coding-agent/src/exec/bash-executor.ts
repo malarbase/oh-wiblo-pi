@@ -957,8 +957,9 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 		sessionEnv,
 		snapshotPath: snapshotPath ?? undefined,
 		minimizer,
+		commands: options?.commands,
 	};
-	const sessionKey = buildSessionKey(shell, prefix, snapshotPath, sessionEnv, options?.sessionKey, minimizer);
+	const sessionKey = buildSessionKey(shell, prefix, snapshotPath, sessionEnv, options?.sessionKey, minimizer, options?.commands);
 
 	// A persistent Shell runs one command at a time (the native session is a
 	// mutex-guarded queue and `abort()` kills every in-flight run on it). When
@@ -974,7 +975,7 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 			options?.seedSessionKey === undefined
 				? undefined
 				: shellSessions.get(
-						buildSessionKey(shell, prefix, snapshotPath, sessionEnv, options.seedSessionKey, minimizer),
+						buildSessionKey(shell, prefix, snapshotPath, sessionEnv, options.seedSessionKey, minimizer, options?.commands),
 					);
 		shellSession = seed?.fork() ?? new Shell(shellOptions);
 		shellSessions.set(sessionKey, shellSession);
@@ -1287,12 +1288,17 @@ function buildSessionKey(
 	env: Record<string, string>,
 	agentSessionKey?: string,
 	minimizer?: MinimizerOptions,
+	commands?: ShellCommands,
 ): string {
 	const entries = Object.entries(env);
 	entries.sort(([a], [b]) => a.localeCompare(b));
 	const envSerialized = entries.map(([key, value]) => `${key}=${value}`).join("\n");
 	const minimizerSerialized = minimizer ? JSON.stringify(minimizer) : "";
-	return [agentSessionKey ?? "", shell, prefix ?? "", snapshotPath ?? "", envSerialized, minimizerSerialized].join(
+	// The mounted tool commands are part of the session's identity: a persistent
+	// shell carries its handler table, so reusing one whose set differs would
+	// let a command resolve against a stale tool roster.
+	const commandsSerialized = commands ? [...commands.names].sort((a, b) => a.localeCompare(b)).join("\u0000") : "";
+	return [agentSessionKey ?? "", shell, prefix ?? "", snapshotPath ?? "", envSerialized, minimizerSerialized, commandsSerialized].join(
 		"\n",
 	);
 }

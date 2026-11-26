@@ -30,8 +30,7 @@ import { formatApprovalPrompt, resolveApproval, sessionApprovalScope } from "../
 import { getApprovalGrants } from "../../tools/approval-cache";
 import { recoverAskQuestions } from "../../tools/ask";
 import { previewLine, PREVIEW_LIMITS, TRUNCATE_LENGTHS } from "@oh-my-pi/pi-tui/render/render-utils";
-import { PROPOSE_DEVICE_NAME } from "@oh-my-pi/pi-tui/tools/resolve";
-import { type ResolveDetails, writeDeviceDispatch } from "../../tools/resolve";
+import { PROPOSE_DEVICE_NAME, type ResolveDetails, writeDeviceDispatch } from "../../tools/resolve";
 
 import type { AskFollowupDetails } from "../../tools/ask-followup-question";
 import { nextActionableTask } from "../../tools/todo";

@@ -1436,16 +1436,73 @@ export const cfgWaitIdleTimeout = register({
 /** {@link cfgWaitIdleTimeout} parsed; `validate` rejects malformed values before they reach it. */
 export const waitIdleTimeout = cfgWaitIdleTimeout.map(value => parseWaitIdleTimeout(value) ?? "ladder");
 
+/**
+ * Mount discoverable tools as bash commands the shell resolves by name, instead
+ * of exposing every enabled tool top-level with its schema on every request.
+ * Needs the `bash` tool: a session without it keeps everything top-level.
+ *
+ * Defaults off in this fork: xd:// is the fork's default mounting design, so
+ * enabling this opts a session into upstream's command transport.
+ */
 export const cfgToolsCommands = register({
 	id: "tools.commands",
 	type: "boolean",
-	default: true,
+	default: false,
 	ui: {
 		tab: "tools",
 		group: "Discovery & MCP",
 		label: "Tool Commands",
 		description:
 			"Mount rarely-used (discoverable) tools as bash commands with schema-derived `--help` instead of shipping their schemas on every request. Needs the bash tool: sessions without it keep every enabled tool top-level. Disable to expose every enabled tool top-level.",
+	},
+});
+
+export const cfgToolsXdev = register({
+	id: "tools.xdev",
+	type: "boolean",
+	default: true,
+	ui: {
+		tab: "tools",
+		group: "Discovery & MCP",
+		label: "xd:// Tools",
+		description:
+			"Mount rarely-used (discoverable) tools under xd:// device URLs driven via read/write instead of shipping their schemas on every request. Sessions whose explicit tool list grants read but omits write mount devices through a device-only write transport (only local:// scratch stays writable besides devices). Disable to expose every enabled tool top-level.",
+	},
+});
+
+export const cfgToolsXdevDocs = register({
+	id: "tools.xdevDocs",
+	type: "enum",
+	values: ["inline", "builtins", "catalog"] as const,
+	default: "catalog",
+	ui: {
+		tab: "tools",
+		group: "Discovery & MCP",
+		label: "xd:// Prompt Docs",
+		description:
+			"Choose which mounted-device docs and schemas are inlined in the system prompt. Built-ins keeps core tools inline while MCP and extension tools stay on-demand.",
+		options: [
+			{ value: "inline", label: "All Devices", description: "Inline docs and schemas for every mounted device." },
+			{
+				value: "builtins",
+				label: "Built-ins Only",
+				description: "Inline built-in docs; fetch MCP and extension docs on demand.",
+			},
+			{ value: "catalog", label: "Catalog Only", description: "List every device; fetch all docs on demand." },
+		],
+	},
+});
+
+export const cfgToolsXdevInlineDevices = register({
+	id: "tools.xdevInlineDevices",
+	type: "array",
+	default: EMPTY_STRING_ARRAY,
+	ui: {
+		tab: "tools",
+		group: "Discovery & MCP",
+		label: "xd:// Inline Devices",
+		description:
+			"When xd:// Prompt Docs is Built-ins Only, inline dynamic devices whose names match these glob patterns (for example mcp__context_mode_*). Catalog Only ignores this setting.",
 	},
 });
 
@@ -1583,4 +1640,5 @@ export const cfgSessionToolGates = combine({
 	generateImage: cfgGenerateImageEnabled,
 	speechgen: cfgSpeechgenEnabled,
 	toolCommands: cfgToolsCommands,
+	xdev: cfgToolsXdev,
 });
