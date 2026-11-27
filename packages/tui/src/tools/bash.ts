@@ -27,7 +27,8 @@ import type {
 	ToolRenderer,
 } from "./renderer";
 import { INTENT_FIELD, type TspTone } from "@oh-my-pi/pi-wire";
-import { plainText } from "../native/spans";
+import { plainText, rowsText } from "../native/spans";
+import type { NativeNode } from "../native/node";
 import { resultText, runBox, runFoot, runInput, runOutput, type RunState } from "./native-view";
 
 /** Default collapsed shell output preview height. */
@@ -431,6 +432,18 @@ function shellFootParts(details: BashToolDetails | undefined, artifactId: string
 	return parts;
 }
 
+/** Tool commands a run dispatched, one plain-text row per command. */
+function toolCommandRows(dispatches: readonly ToolCommandDispatch[] | undefined): NativeNode[] {
+	if (!dispatches?.length) return [];
+	return [
+		rowsText(
+			dispatches.map(dispatch =>
+				plainText(`${dispatch.tool} ${dispatch.mode === "help" ? "help" : "run"} · exit ${dispatch.exitCode}`),
+			),
+		),
+	];
+}
+
 /** The command line as a run's input: wrapped shell source. */
 const SHELL_INPUT = { role: "omp.tool.bash.command", lang: "bash", wrap: true } as const;
 
@@ -720,6 +733,10 @@ export function createShellRenderer<TArgs>(config: ShellRendererConfig<TArgs>) {
 				[
 					runInput(command, SHELL_INPUT),
 					output.trim().length > 0 && runOutput(output, { role: "omp.tool.bash.output", previewLines }),
+					// Each tool command this run dispatched, before the run's own
+					// foot: a command that ran and errored still belongs in the
+					// transcript, and its status is what the run's exit code hides.
+					...toolCommandRows(details?.toolCommands),
 					runFoot({
 						state,
 						exitCode: details?.exitCode,
