@@ -19,7 +19,7 @@
 # `git rev-list --count upstream/main..main` drifts from this without a
 # deliberate registry update (rebuild, merge, or intentional commit drop).
 generatedAt: "2026-10-22T06:01:20Z"
-expected_fork_commit_count: 124
+expected_fork_commit_count: 128
 
 harness:
   version: 1
@@ -105,6 +105,13 @@ features:
       - "packages/coding-agent/src/config/settings.ts"
       - "packages/tui/src/overlays/settings-defs.ts"
       - "packages/tui/src/overlays/settings-selector.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/overlays/settings-selector.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork settings selector on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/overlays/settings-defs.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork settings definitions on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
     protecting_tests:
       - "test/settings-provenance.test.ts"
       - "test/settings-manager.test.ts"
@@ -164,6 +171,13 @@ features:
       - "packages/coding-agent/src/modes/components/extensions/state-manager.ts"
       - "packages/tui/src/overlays/extensions/extension-dashboard.ts"
       - "packages/tui/src/overlays/extensions/extension-list.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/overlays/extensions/extension-dashboard.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork extension dashboard on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/overlays/extensions/extension-list.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork extension list on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
     protecting_tests:
       - "test/extensions/skill-grouping.test.ts"
 
@@ -261,6 +275,10 @@ features:
     owned_paths:
       - "packages/coding-agent/src/modes/components/provider-onboarding-wizard.ts"
       - "packages/tui/src/overlays/settings-defs.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/overlays/settings-defs.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork settings definitions on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
 
   - name: "Install-binary custom command"
     owned_paths:
@@ -293,6 +311,18 @@ features:
       - "packages/tui/src/status-line/segments.ts"
       - "packages/tui/src/status-line/types.ts"
     upstream_deleted_paths:
+      - path: "packages/tui/src/app-keybindings.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork keybindings on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/status-line/component.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork status-line component on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/status-line/segments.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork status-line segments on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/status-line/types.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork status-line types on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
       - path: "packages/coding-agent/src/config/settings-schema.ts"
         upstream_removed_in: "6962d5cd2e"
         note: "Superseded upstream by the centralized settings registry (config/all-settings.ts + config/registry.ts); port the mode-cycle settings there at the next sync."
@@ -426,6 +456,10 @@ features:
     coverage_exempt: "settings option rows are asserted by the settings-list suites"
     owned_paths:
       - "packages/tui/src/overlays/settings-defs.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/overlays/settings-defs.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork settings definitions on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
 
   - name: "Add /refresh-models slash command"
     coverage_exempt: "no dedicated test; the command's dependencies are covered by the model-registry suites"
@@ -439,6 +473,10 @@ features:
       - "packages/coding-agent/src/edit/modes/mimo.ts"
       - "packages/coding-agent/src/utils/edit-mode.ts"
       - "packages/tui/src/tools/edit.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/tools/edit.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork edit renderer on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
     protecting_tests:
       - "test/edit-mode.test.ts"
       - "test/edit-tool-details.test.ts"
@@ -771,6 +809,10 @@ features:
       - "packages/coding-agent/src/modes/rpc/wire/rpc-wire.generated.ts"
       - "packages/coding-agent/src/modes/rpc/wire/rpc-wire.schema.json"
       - "packages/coding-agent/src/modes/rpc/wire/state.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/tools/bash.ts"
+        upstream_removed_in: "7784896434"
+        note: "upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild file; the fork has not adopted that rebuild, so its bash card - which now also draws each tool command a run dispatched - stays. Acknowledged port, not a live divergence."
     protecting_tests:
       - "packages/coding-agent/test/tools/index.test.ts"
       - "packages/coding-agent/test/tools/tool-command-transport.test.ts"
@@ -821,6 +863,52 @@ features:
       - "packages/tui/test/status-line-loop.test.ts"
       - "packages/tui/test/status-line-model.test.ts"
       - "packages/tui/test/status-line-path.test.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/autocomplete.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork autocomplete on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/components/settings-list.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork settings list on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/overlays/extensions/inspector-panel.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork inspector panel on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/overlays/extensions/types.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork extension overlay types on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/symbols.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork symbol set on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/terminal.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork terminal wrapper on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/tools/web-search.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork web-search renderer on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/tools/web-search-types.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork web-search types on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/utils.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork TUI helpers on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/test/hook-input-timeout.test.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork TUI test for the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/test/issue-848-repro.test.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork TUI regression test for the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/test/keys.test.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork TUI key test for the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/test/status-line-loop.test.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork status-line test for the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/test/status-line-model.test.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork status-line test for the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+      - path: "packages/tui/test/status-line-path.test.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork status-line test for the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
     protecting_tests:
       - "packages/tui/test/keys.test.ts"
       - "packages/tui/test/status-line-loop.test.ts"
@@ -848,6 +936,22 @@ features:
       - "crates/vendor/brush-core/src/keywords.rs"
       - "crates/vendor/brush-core/src/lib.rs"
       - "crates/vendor/brush-core/src/shell.rs"
+    upstream_deleted_paths:
+      - path: "crates/pi-natives/src/shell.rs"
+        upstream_removed_in: "35d76ddd82"
+        note: "fork native addon shell.rs; deleted by the crate rename. upstream renamed the crates to omp-* and deleted the pre-rename paths; the fork keeps the pre-rename tree, where the host-command seam lives. Acknowledged port, not a live divergence."
+      - path: "crates/pi-shell/src/lib.rs"
+        upstream_removed_in: "35d76ddd82"
+        note: "pi-shell crate root, carrying the reserved-name bridge. upstream renamed the crates to omp-* and deleted the pre-rename paths; the fork keeps the pre-rename tree, where the host-command seam lives. Acknowledged port, not a live divergence."
+      - path: "crates/vendor/brush-core/src/keywords.rs"
+        upstream_removed_in: "44711a78c1"
+        note: "reserved-word table made public for the bridge. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
+      - path: "crates/vendor/brush-core/src/lib.rs"
+        upstream_removed_in: "44711a78c1"
+        note: "brush-core crate root, re-exporting the seam. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
+      - path: "crates/vendor/brush-core/src/shell.rs"
+        upstream_removed_in: "44711a78c1"
+        note: "the Shell carrying the HostCommands table. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
     protecting_tests:
       - "crates/pi-shell/tests/shell_names.rs"
     coverage_exempt: "the bridge is exercised at runtime by the TS tool-command layer and cargo check/test:rs; brush-core changes are visibility-only (pub(crate) -> pub) with no behavioral change to guard"
@@ -863,6 +967,19 @@ features:
       - "crates/vendor/brush-core/src/host_commands.rs"
       - "crates/vendor/brush-core/src/shell/builder.rs"
       - "crates/vendor/brush-core/src/shell/builtin_registry.rs"
+    upstream_deleted_paths:
+      - path: "crates/pi-shell/src/host.rs"
+        upstream_removed_in: "35d76ddd82"
+        note: "host-command builtin, new in this fork. upstream renamed the crates to omp-* and deleted the pre-rename paths; the fork keeps the pre-rename tree, where the host-command seam lives. Acknowledged port, not a live divergence."
+      - path: "crates/pi-shell/src/shell.rs"
+        upstream_removed_in: "35d76ddd82"
+        note: "session builder that registers tool commands. upstream renamed the crates to omp-* and deleted the pre-rename paths; the fork keeps the pre-rename tree, where the host-command seam lives. Acknowledged port, not a live divergence."
+      - path: "crates/vendor/brush-core/src/shell/builder.rs"
+        upstream_removed_in: "44711a78c1"
+        note: "Default builder installs the HostCommands default. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
+      - path: "crates/vendor/brush-core/src/shell/builtin_registry.rs"
+        upstream_removed_in: "44711a78c1"
+        note: "accessors for the HostCommands table. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
     protecting_tests:
       - "crates/pi-shell/tests/host_commands.rs"
       - "crates/pi-shell/tests/shell_names.rs"
@@ -989,6 +1106,10 @@ features:
       - "packages/coding-agent/src/slash-commands/builtin-modes.ts"
       - "packages/coding-agent/src/slash-commands/builtin-registry.ts"
       - "packages/tui/src/overlays/extensions/extension-list.ts"
+    upstream_deleted_paths:
+      - path: "packages/tui/src/overlays/extensions/extension-list.ts"
+        upstream_removed_in: "7784896434"
+        note: "fork extension list on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
     protecting_tests:
       - "test/slash-commands/plan-subcommands.test.ts"
       - "test/slash-commands/mode-attachments.test.ts"
