@@ -48,7 +48,7 @@ Update this section after each successful rebase.
 > fork/main is a linear stack of fork commits on top of `upstream/main`. The table below is **generated** from git history by `forklift render` — do not edit it by hand; run the command instead.
 
 <!-- GENERATED:fork-commits:start -->
-Total: 128 fork commits on top of `upstream/main..main`.
+Total: 132 fork commits on top of `upstream/main..main`.
 
 | Commit | Feature | Owned Files | Status |
 |--------|---------|------------|--------|
@@ -179,7 +179,11 @@ Total: 128 fork commits on top of `upstream/main..main`.
 | `88392c54cb` | owp: record tool-command dispatches and prove the transport end to end | `packages/coding-agent/src/exec/bash-executor.ts`, `packages/coding-agent/src/modes/rpc/wire/rpc-wire.generated.ts`, `packages/coding-agent/src/modes/rpc/wire/rpc-wire.schema.json`, `packages/coding-agent/src/modes/rpc/wire/state.ts`, `packages/coding-agent/src/tools/bash.ts`, … (6 more) | code |
 | `79a3350487` | owp: draw each tool command a bash run dispatched | `packages/tui/src/tools/bash.ts` | code |
 | `be68ac639a` | owp: register the transport's wire/render files and name the fork's better failure wording | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md`, `packages/coding-agent/src/tools/tool-commands.ts` | code |
-| `pending` | chore(owp): rebaseline the fork commit count to 128 | — | chore |
+| `0e273e679b` | chore(owp): rebaseline the fork commit count to 128 | `.forklift/registry.yaml`, `AGENT.md`, `docs/maintaining-owp-fork.md` | chore |
+| `fc841a4307` | owp: make the xd:// layer consume the shared tool-command state | `packages/coding-agent/src/tools/index.ts`, `packages/coding-agent/src/tools/xdev.ts` | code |
+| `83a623b225` | owp: correct the xd:// transport registry note | `.forklift/registry.yaml`, `AGENT.md` | docs only |
+| `0303480030` | owp: keep xd:// prefix stripping in the executable resolver too | `packages/coding-agent/src/tools/xdev.ts` | code |
+| `pending` | chore(owp): rebaseline the fork commit count to 132 | — | chore |
 
 > **Note:** Generated from `git log upstream/main..main`. A row whose commit is still `pending` is the newest commit in the range — its hash and its file list are unknown until that commit lands, `forklift render` resolves it on the next render. Commit hashes change on every rebase — refresh this table by running `forklift render`, never by hand.
 <!-- GENERATED:fork-commits:end -->
