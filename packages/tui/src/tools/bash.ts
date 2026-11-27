@@ -28,7 +28,7 @@ import type {
 } from "./renderer";
 import { INTENT_FIELD, type TspTone } from "@oh-my-pi/pi-wire";
 import { plainText, rowsText } from "../native/spans";
-import type { NativeNode } from "../native/node";
+import type { NativeChild, NativeNode } from "../native/node";
 import { resultText, runBox, runFoot, runInput, runOutput, type RunState } from "./native-view";
 
 /** Default collapsed shell output preview height. */
@@ -97,6 +97,8 @@ export interface ToolCommandDispatch {
 	exitCode: number;
 	/** Validated renderer args, projected where execution-only payloads are unnecessary. */
 	args?: Record<string, unknown>;
+	/** Details object the wrapped tool returned; forwarded to that tool's own renderer. */
+	inner?: unknown;
 }
 
 function escapeBashEnvValueForDisplay(value: unknown): string {
@@ -260,6 +262,12 @@ export interface BashRenderContext {
 	previewLines?: number;
 	/** Timeout in seconds */
 	timeout?: number;
+	/**
+	 * Whether a dispatched tool command's own renderer draws its result. The host
+	 * sets this once the session mounts the command transport; without it a run
+	 * still lists the commands it dispatched as plain rows.
+	 */
+	forwardToolCommandResults?: boolean;
 }
 
 /** Caller-supplied shell labels and argument projections. */
@@ -432,16 +440,68 @@ function shellFootParts(details: BashToolDetails | undefined, artifactId: string
 	return parts;
 }
 
-/** Tool commands a run dispatched, one plain-text row per command. */
-function toolCommandRows(dispatches: readonly ToolCommandDispatch[] | undefined): NativeNode[] {
+/**
+ * Tool commands a run dispatched. Each one whose mounted tool has a renderer
+ * draws that tool's own native view, so an `lsp` or `ast_edit` command inside a
+ * run reads exactly like a direct call to that tool; the rest fall back to one
+ * plain row naming the command and its exit status. The renderer is resolved
+ * through the host-installed lookup (see {@link setToolCommandRendererLookup}),
+ * matching what the `write` transport does for `xd://` devices. `help` output
+ * always takes the row: it has no result to forward.
+ */
+function toolCommandRows(
+	dispatches: readonly ToolCommandDispatch[] | undefined,
+	enableForwarding: boolean,
+	output: string,
+	options?: RenderResultContextOptions,
+): NativeChild[] {
 	if (!dispatches?.length) return [];
-	return [
-		rowsText(
-			dispatches.map(dispatch =>
-				plainText(`${dispatch.tool} ${dispatch.mode === "help" ? "help" : "run"} · exit ${dispatch.exitCode}`),
-			),
-		),
-	];
+	const views: NativeChild[] = [];
+	const rows: string[] = [];
+	for (const dispatch of dispatches) {
+		const body = enableForwarding && options ? describeDispatchedTool(dispatch, output, options) : undefined;
+		if (body) views.push(...body);
+		else rows.push(`${dispatch.tool} ${dispatch.mode === "help" ? "help" : "run"} · exit ${dispatch.exitCode}`);
+	}
+	if (rows.length > 0) views.push(rowsText(rows));
+	return views;
+}
+
+/**
+ * One dispatch's result forwarded to its tool's own describer. The describer
+ * answers with a view, so this takes its body — the run box draws content, not
+ * another framed card. The content comes from the run's own output (the command
+ * wrote the wrapped tool's result there); `inner` is that tool's details, which
+ * is what its renderer reads. Undefined when the tool has no renderer or the
+ * dispatch carries no details to forward.
+ */
+function describeDispatchedTool(
+	dispatch: ToolCommandDispatch,
+	output: string,
+	options: RenderResultContextOptions,
+): readonly NativeChild[] | undefined {
+	if (dispatch.inner === undefined) return undefined;
+	const renderer = toolCommandRendererLookup(dispatch.tool);
+	if (!renderer?.describeResult) return undefined;
+	const view = renderer.describeResult(
+		{ content: [{ type: "text", text: output }], details: dispatch.inner, isError: undefined },
+		{ ...options, isPartial: false },
+		dispatch.args ?? {},
+	);
+	return view?.body;
+}
+
+/**
+ * Host-installed renderer lookup for tool commands, set by the same module that
+ * wires the `xd://` one (see `tools/index.ts`). Kept here as a mutable binding so
+ * this module never imports the renderer registry, which would make the bash
+ * renderer and every tool renderer one circular dependency graph.
+ */
+let toolCommandRendererLookup: (name: string) => ToolRenderer | undefined = () => undefined;
+
+/** Install the lookup that resolves a tool command's name to its renderer. */
+export function setToolCommandRendererLookup(lookup: (name: string) => ToolRenderer | undefined): void {
+	toolCommandRendererLookup = lookup;
 }
 
 /** The command line as a run's input: wrapped shell source. */
@@ -736,7 +796,12 @@ export function createShellRenderer<TArgs>(config: ShellRendererConfig<TArgs>) {
 					// Each tool command this run dispatched, before the run's own
 					// foot: a command that ran and errored still belongs in the
 					// transcript, and its status is what the run's exit code hides.
-					...toolCommandRows(details?.toolCommands),
+					...toolCommandRows(
+						details?.toolCommands,
+						renderContext?.forwardToolCommandResults === true,
+						output,
+						options,
+					),
 					runFoot({
 						state,
 						exitCode: details?.exitCode,

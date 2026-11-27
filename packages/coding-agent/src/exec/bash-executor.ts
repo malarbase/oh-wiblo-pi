@@ -1308,7 +1308,13 @@ function buildSessionKey(
 	// shell carries its handler table, so reusing one whose set differs would
 	// let a command resolve against a stale tool roster.
 	const commandsSerialized = commands ? [...commands.names].sort((a, b) => a.localeCompare(b)).join("\u0000") : "";
-	return [agentSessionKey ?? "", shell, prefix ?? "", snapshotPath ?? "", envSerialized, minimizerSerialized, commandsSerialized].join(
-		"\n",
-	);
+	return [
+		agentSessionKey ?? "",
+		shell,
+		prefix ?? "",
+		snapshotPath ?? "",
+		envSerialized,
+		minimizerSerialized,
+		commandsSerialized,
+	].join("\n");
 }

@@ -454,11 +454,27 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 			context,
 		);
 		context?.toolCommandTierResolved?.(resolved.tier);
+		context?.xdevTierResolved?.(resolved.tier);
 		if (resolved.policy === "deny") {
 			cancelPreflight();
 			throw denyError(resolved, this.tool.name);
 		}
 		const pendingSafetyChecks = computerSafetyChecks(context);
+		// Outer approvals only cover the original input. `xd://` approval skips
+		// tier-only prompts while the same object flows through; ACP approval also
+		// satisfies explicit prompts, but compares against a deep snapshot because
+		// handlers can mutate the original argument object in place. Denies were
+		// enforced above, and provider safety checks remain independently required.
+		const explicitPrompt = resolved.override || Object.hasOwn(userPolicies, resolved.policyKey ?? this.tool.name);
+		// The device approval is scoped to the canonical tool that was named at
+		// the gate, so it silences only that tool's tier prompt — never another
+		// tool's, even one reached through the same write.
+		const xdevBypass =
+			!privateApproval &&
+			context?.xdevPolicyKey !== undefined &&
+			(context.xdevPolicyKey === this.tool.name || context.xdevPolicyKey === this.tool.customWireName) &&
+			effectiveParams === params;
+
 		// Only a prompt `always-ask-cached` itself raised can be remembered by target; provider safety
 		// checks are per-call, so they never offer a grant of any kind.
 		const grantable =
@@ -476,7 +492,9 @@ export class ExtensionToolWrapper<TParameters extends TSchema = TSchema, TDetail
 				: undefined;
 		const sessionApproved = sessionScope !== undefined && this.runner.hasSessionApproval(sessionScope.key);
 		const approvalCheck = {
-			required: pendingSafetyChecks.length > 0 || (resolved.policy === "prompt" && !acpBypass && !sessionApproved),
+			required:
+				pendingSafetyChecks.length > 0 ||
+				(resolved.policy === "prompt" && !acpBypass && !sessionApproved && (explicitPrompt || !xdevBypass)),
 			reason:
 				resolved.reason === undefined ? undefined : (secrets?.sanitizeText(resolved.reason) ?? resolved.reason),
 		};

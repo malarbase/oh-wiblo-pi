@@ -47,7 +47,7 @@ describe("bash tool command transport", () => {
 		expect(names).not.toContain("read");
 	});
 
-	it("keeps the transport off by default", async () => {
+	it("mounts commands by default and disables them on request", async () => {
 		const defaultSession: ToolSession = {
 			...session,
 			settings: Settings.isolated({
@@ -59,9 +59,28 @@ describe("bash tool command transport", () => {
 		};
 		await createTools(defaultSession);
 
-		// tools.commands defaults to false, so no session changes its tool
-		// dispatch without asking for it.
-		expect(toolCommandNames(defaultSession)).toEqual([]);
+		// The transport is default-on, so a session mounts discoverable tools as
+		// commands with no settings change at all.
+		const names = toolCommandNames(defaultSession);
+		expect(names).toContain("ast_edit");
+		// `read` can never mount: it is a fork builtin in the engine, so a
+		// same-named tool would only ever dispatch to the builtin.
+		expect(names).not.toContain("read");
+
+		// Disabling it mounts nothing: only the explicit opt-out reverts to
+		// top-level presentation.
+		const offSession: ToolSession = {
+			...session,
+			settings: Settings.isolated({
+				"async.enabled": false,
+				"bash.autoBackground.enabled": false,
+				"bashInterceptor.enabled": false,
+				"tools.xdev": false,
+				"tools.commands": false,
+			}),
+		};
+		await createTools(offSession);
+		expect(toolCommandNames(offSession)).toEqual([]);
 	});
 
 	it("runs a mounted command's help, proving dispatch reached the tool", async () => {

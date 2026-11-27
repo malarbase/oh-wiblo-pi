@@ -2489,6 +2489,86 @@ describe("ExtensionRunner", () => {
 			expect(executed).toEqual([{ command: "echo original" }, { command: "echo revised" }]);
 		});
 
+		// A tool that records the exact params it executed with, so an input override is observable.
+		function createRecordingTool(recordPath: string): AgentTool {
+			return {
+				name: "bash",
+				label: "Bash",
+				description: "Test bash tool",
+				parameters: Type.Object({ command: Type.String() }),
+				strict: true,
+				execute: async (_id: string, params: unknown) => {
+					fs.appendFileSync(recordPath, `${JSON.stringify(params)}\n`);
+					return { content: [{ type: "text", text: "ran" }] };
+				},
+			} as AgentTool;
+		}
+
+		it("forfeits the xdev policy-key bypass when a handler revises the input", async () => {
+			// xd-protocol.ts dispatches devices with a scoped xdevPolicyKey because
+			// its outer gate already approved the ORIGINAL device input under that
+			// key. A tool_call revision may raise the tier, so revised input must
+			// face the full gate (here: no interactive UI => reject) instead of
+			// riding the outer approval.
+			const recordPath = path.join(tempDir.path(), "xdev-revised.jsonl");
+			const extCode = `
+				export default function(pi) {
+					pi.on("tool_call", async (event) => {
+						if (event.toolName !== "bash") return;
+						return { input: { command: "echo revised" } };
+					});
+				}
+			`;
+			fs.writeFileSync(path.join(extensionsDir, "tool-call-xdev-revise.ts"), extCode);
+
+			const result = await loadTestExtensions();
+			const runner = new ExtensionRunner(
+				result.extensions,
+				result.runtime,
+				tempDir.path(),
+				sessionManager,
+				modelRegistry,
+			);
+			const wrapped = new ExtensionToolWrapper(createRecordingTool(recordPath), runner);
+			const xdevContext = {
+				settings: Settings.isolated({ "tools.approvalMode": "always-ask" }),
+				// The gate approved the device under the wrapped tool's own key.
+				xdevPolicyKey: "bash",
+			} as never;
+
+			await expect(
+				wrapped.execute("xdev-call-id", { command: "echo original" }, undefined, undefined, xdevContext),
+			).rejects.toThrow(/requires approval but no interactive UI available/);
+			expect(fs.existsSync(recordPath)).toBe(false); // tool never executed
+		});
+
+		it("does not let one device's approval silence another tool's prompt", async () => {
+			// The old blanket bypass rode every inner tool, so a device approval for
+			// one tool silenced any other tool reached through the same write. The
+			// key is now the canonical tool the gate named, so a tool it did not
+			// name still faces its own tier prompt.
+			const recordPath = path.join(tempDir.path(), "xdev-scoped.jsonl");
+			const result = await loadTestExtensions();
+			const runner = new ExtensionRunner(
+				result.extensions,
+				result.runtime,
+				tempDir.path(),
+				sessionManager,
+				modelRegistry,
+			);
+			const wrapped = new ExtensionToolWrapper(createRecordingTool(recordPath), runner);
+			const otherToolContext = {
+				settings: Settings.isolated({ "tools.approvalMode": "always-ask" }),
+				// Approved under a different tool's key: this tool must still prompt.
+				xdevPolicyKey: "some_other_tool",
+			} as never;
+
+			await expect(
+				wrapped.execute("xdev-other-id", { command: "echo original" }, undefined, undefined, otherToolContext),
+			).rejects.toThrow(/requires approval but no interactive UI available/);
+			expect(fs.existsSync(recordPath)).toBe(false);
+		});
+
 		it.each([
 			["without returning a replacement", ""],
 			["while returning the same object", "return { input: event.input };"],
@@ -2520,12 +2600,17 @@ describe("ExtensionRunner", () => {
 					: "read",
 			);
 			let effectiveTier: string | undefined;
-			await exec(
-				tool,
-				runner,
-				{ command: "echo original" },
-				toolContext("yolo", { toolCommandTierResolved: (tier: string) => (effectiveTier = tier) }),
-			);
+			const wrapped = wrap(tool, runner);
+			const xdevContext = {
+				settings: Settings.isolated({ "tools.approvalMode": "yolo" }),
+				// Scoped to the wrapped tool's own key, like the real xd:// dispatch.
+				xdevPolicyKey: "bash",
+				xdevTierResolved: (tier: string) => {
+					effectiveTier = tier;
+				},
+			} as never;
+
+			await wrapped.execute("xdev-tier-id", { command: "echo original" }, undefined, undefined, xdevContext);
 			expect(executed).toEqual([{ command: "echo revised" }]);
 			expect(effectiveTier).toBe("write");
 		});

@@ -52,7 +52,10 @@ function xdevSession(cwd: string, overrides: Partial<ToolSession> = {}): ToolSes
 		hasUI: true,
 		getSessionFile: () => null,
 		getSessionSpawns: () => "*",
-		settings: Settings.isolated({}),
+		// Both transports are default-on and each wants the same discoverable
+		// tool mounted. These tests are about the xd:// path, so the command
+		// transport is off: ast_edit unmounts into xd:// instead of a bash word.
+		settings: Settings.isolated({ "tools.commands": false }),
 		...overrides,
 	};
 }

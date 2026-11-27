@@ -31,6 +31,17 @@ declare module "@oh-my-pi/pi-agent-core" {
 		 * the returned release runs. Absent when nothing would background the run.
 		 */
 		awaitingVerdict?(): () => void;
+		/**
+		 * The canonical policy key under which the write tool's outer gate
+		 * approved an `xd://` device call. The inner wrapper skips a tier-only
+		 * prompt only when this key names the tool it is wrapping, so a device
+		 * approval cannot silence a prompt for a different tool; explicit
+		 * policies, overrides, denies and safety checks still apply.
+		 */
+		xdevPolicyKey?: string;
+		/** Reports the approval tier resolved after an extension rewrites an
+		 *  xd:// device call, so dispatch metadata describes the input that ran. */
+		xdevTierResolved?(tier: "read" | "write" | "exec"): void;
 		/** Arguments an ACP client approved: tier and explicit prompts are skipped while the input stays equal. */
 		acpApprovedArgs?: unknown;
 		/** Reports the approval tier resolved after an extension rewrites a tool command's input, so dispatch metadata describes the input that ran. */
