@@ -47,7 +47,6 @@ import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
 import {
 	listToolCommands,
 	resolveMountedToolCommand,
-	resolveMountedToolCommandExecutable,
 	resolveToolCommand,
 	type ToolCommandState,
 } from "./tool-commands";
@@ -280,7 +279,10 @@ export function resolveMountedXdevTool(state: XdevState, name: string): Tool | u
  * pass for the ambiguity rule to hold, so that composition lives with the
  * caller that knows both presentation sets rather than here.
  */
-export const resolveMountedXdevExecutable = resolveMountedToolCommandExecutable;
+export function resolveMountedXdevExecutable(state: XdevState, name: string): Tool | undefined {
+	const tool = resolveMountedXdevTool(state, name);
+	return tool && state.decorateExecution ? state.decorateExecution(tool) : tool;
+}
 
 /** Mounted tools in presentation order, resolved from the canonical map. */
 export const listXdevTools = listToolCommands;
