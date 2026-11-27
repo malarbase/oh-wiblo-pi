@@ -385,8 +385,19 @@ function shouldInlineToolCommand(
 function resolveRequiredToolCommand(state: ToolCommandState, name: string): Tool {
 	const inst = resolveToolCommand(state, name);
 	if (!inst) {
+		// Dispatch only ever reaches a mounted command or an active top-level
+		// tool (see resolveToolCommand). The failure must therefore name which of
+		// the two is missing: the generic wording promised that any name is
+		// dispatchable, so an agent handed a name that is in neither — a hidden
+		// tool such as switch_mode, or any absent tool — got the same dead
+		// answer as a name it must approach differently, and retrying never
+		// changes this state. The fork's xd:// transport already names the two
+		// cases; the command transport says the same thing.
+		const known = state.tools.get(name);
 		throw new ToolError(
-			`No such tool command: ${name}. Mounted commands: ${[...state.mountedNames].join(", ")}. Active top-level tools are also dispatchable.`,
+			known
+				? `${name} exists but is not active in this session, so it cannot be dispatched. Activate it and call it top-level, or retry once the mode that activates it is on.`
+				: `No such tool command: ${name}. It is neither a mounted command nor an active tool in this session, so this command cannot reach it — retrying will not help. Mounted commands: ${[...state.mountedNames].sort().join(", ")}. Run a mounted command with no arguments to list them, or ask the user to make the change directly.`,
 		);
 	}
 	return inst;
