@@ -848,23 +848,20 @@ export async function resolveBuiltinToolPlan(session: ToolSession, toolNames?: s
 	return { requestedTools, names, isAllowed: isToolAllowed };
 }
 
-/** Allocates `xd://` presentation state over the session's canonical tool map. */
+/**
+ * Allocates `xd://` presentation state over the session's canonical tool map.
+ *
+ * Identical to {@link createToolCommandState} — both transports mount tools over
+ * one canonical map and one resolved name set — so this delegates rather than
+ * building a second state object that could drift from the one commands use.
+ */
 export function createXdevState(
 	session: ToolSession,
 	tools: Map<string, Tool>,
 	builtInNames: Set<string>,
 	mountedNames: Set<string> = new Set(),
 ): XdevState {
-	const state: XdevState = {
-		tools,
-		mountedNames,
-		builtInNames,
-		isActive: name => session.isToolActive?.(name) === true,
-		// Card rendering reads the same predicate as execution: mounted devices
-		// plus active top-level tools, which the `write` transport also accepts.
-		resolve: name => resolveXdevTool(state, name),
-	};
-	return state;
+	return createToolCommandState(session, tools, builtInNames, mountedNames);
 }
 
 /** Allocates tool command presentation state over the session's canonical tool map. */

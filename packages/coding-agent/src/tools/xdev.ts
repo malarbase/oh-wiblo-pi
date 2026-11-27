@@ -44,6 +44,13 @@ import { resolveToolTier, type ToolTier } from "./approval";
 import type { Tool } from "./index";
 import { renderError, ToolAbortError } from "./tool-errors";
 import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
+import {
+	listToolCommands,
+	resolveMountedToolCommand,
+	resolveMountedToolCommandExecutable,
+	resolveToolCommand,
+	type ToolCommandState,
+} from "./tool-commands";
 
 /**
  * Discoverable built-ins that must stay top-level even when xdev mounting is
@@ -229,21 +236,17 @@ function compileInlineGlobs(patterns: readonly string[]): Bun.Glob[] {
 /** Device-write content that requests docs instead of executing: empty, `?`, or `help`. */
 const HELP_CONTENT_RE = /^\s*(\?|help)?\s*$/i;
 
-/** Shared tool state consumed by the `xd://` presentation layer. */
-export interface XdevState {
-	/** Canonical session tool map; direct and device dispatch read the same instances. */
-	readonly tools: Map<string, Tool>;
-	/** Ordered names currently presented as mounted devices. */
-	readonly mountedNames: Set<string>;
-	/** Names originating from built-in factories, used only for prompt presentation. */
-	readonly builtInNames: Set<string>;
-	/** Whether a name is active at the top level. */
-	readonly isActive: (name: string) => boolean;
-	/** Canonical renderer for a dispatched device name; mirrors {@link resolveXdevTool}. */
-	readonly resolve?: (name: string) => Tool | undefined;
-	/** Optional execution-only decorator, such as the ACP permission gate. */
-	decorateExecution?(tool: Tool): Tool;
-}
+/**
+ * Shared tool state consumed by the `xd://` presentation layer.
+ *
+ * Structurally identical to {@link ToolCommandState}: both transports mount
+ * tools over one canonical map with one mounted-name set, so the device layer
+ * reads the same state the command transport mounts into. A `xd://` session and
+ * a tool-command session therefore see the same mounts — a tool mounted under
+ * either spelling is dispatchable through both, which is what lets the fork keep
+ * both transports without a second source of truth.
+ */
+export type XdevState = ToolCommandState;
 
 /** Full-doc character budget for system-prompt mounted-device sections. */
 export const XDEV_DOCS_TOTAL_BUDGET = 48_000;
@@ -251,20 +254,20 @@ export const XDEV_DOCS_TOTAL_BUDGET = 48_000;
 export const XDEV_DOCS_PER_DEVICE_CAP = 10_000;
 /** Description cap for external mounted tools; their full docs remain readable on demand. */
 export const XDEV_EXTERNAL_DESCRIPTION_CAP = 200;
-
 /** Resolve any enabled tool through the canonical session map. */
-export function resolveXdevTool(state: XdevState, name: string): Tool | undefined {
-	if (!state.mountedNames.has(name) && !state.isActive(name)) return undefined;
-	return state.tools.get(name);
-}
+export const resolveXdevTool = resolveToolCommand;
 
 /**
  * Resolve a mounted tool by name. Presentation-only: `xd://` docs and renderer
  * lookup ask for names they already hold in canonical form.
+ *
+ * Unlike the command transport's {@link resolveMountedToolCommand}, this strips
+ * a `xd://`/`XD://` prefix first: a device name arrives spelled either way from
+ * direct calls (bare names, or the case-insensitive prefix read/write dispatch
+ * accepts — #10342), whereas a bash command word never carries it.
  */
 export function resolveMountedXdevTool(state: XdevState, name: string): Tool | undefined {
-	const canonicalName = stripXdUrlPrefix(name);
-	return state.mountedNames.has(canonicalName) ? state.tools.get(canonicalName) : undefined;
+	return resolveMountedToolCommand(state, stripXdUrlPrefix(name));
 }
 
 /**
@@ -277,18 +280,10 @@ export function resolveMountedXdevTool(state: XdevState, name: string): Tool | u
  * pass for the ambiguity rule to hold, so that composition lives with the
  * caller that knows both presentation sets rather than here.
  */
-export function resolveMountedXdevExecutable(state: XdevState, name: string): Tool | undefined {
-	const tool = resolveMountedXdevTool(state, name);
-	return tool && state.decorateExecution ? state.decorateExecution(tool) : tool;
-}
+export const resolveMountedXdevExecutable = resolveMountedToolCommandExecutable;
 
 /** Mounted tools in presentation order, resolved from the canonical map. */
-export function listXdevTools(state: XdevState): Tool[] {
-	return [...state.mountedNames].flatMap(name => {
-		const tool = state.tools.get(name);
-		return tool ? [tool] : [];
-	});
-}
+export const listXdevTools = listToolCommands;
 
 /** `{name, summary, dynamic}` triples for prompt templates and `/tools` display. */
 export function xdevEntries(state: XdevState): Array<{ name: string; summary: string; dynamic: boolean }> {
