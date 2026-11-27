@@ -975,6 +975,13 @@ export async function createTools(session: ToolSession, toolNames?: string[]): P
 		}
 		session.toolCommands = createToolCommandState(session, toolRegistry, builtInNames, mountedNames);
 		tools = kept;
+		// Mounted commands are not top-level tools, so the active set must lose
+		// them: leaving them in would report a mountable tool as active when it
+		// is no longer exposable, and consumers key off that to decide whether to
+		// inline docs or present a schema.
+		const finalActiveNames = new Set(tools.map(tool => tool.name));
+		if (session.setActiveToolNames) session.setActiveToolNames(finalActiveNames);
+		else session.isToolActive = name => finalActiveNames.has(name);
 	}
 	// Ordinary sessions use xd:// for discoverable built-ins, custom tools, and
 	// MCP tools. Structured children must expose only their host-provided names,

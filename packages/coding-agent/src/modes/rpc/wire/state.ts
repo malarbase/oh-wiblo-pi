@@ -224,6 +224,13 @@ export const stateDefs = {
 			"ShellForkOutcome",
 			"Set when the command overlapped another one on the session's persistent shell and ran in a fork of it.",
 		),
+		"toolCommands?": "ToolCommandDispatch[]",
+	},
+	ToolCommandDispatch: {
+		tool: "string",
+		mode: "'help' | 'execute'",
+		exitCode: "number.integer",
+		"args?": JSON_OBJECT,
 	},
 	ShellForkOutcome: {
 		carried: doc(

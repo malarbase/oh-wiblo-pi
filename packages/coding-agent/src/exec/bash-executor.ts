@@ -24,6 +24,7 @@ import { logger } from "@oh-my-pi/pi-utils";
 import { formatOutputIncompleteNotice, formatTimeoutNotice } from "../tools/details/bash";
 import { formatRawOutputNotice } from "../tools/output-meta-format";
 import { $env } from "@oh-my-pi/pi-utils/env";
+import type { ToolCommandDispatch } from "../tools/tool-commands";
 import { isCmdShell, isExecutable, type ShellConfig } from "@oh-my-pi/pi-utils/procmgr";
 import { TerminalQueryResponder } from "@oh-my-pi/pi-utils/vterm";
 import { Settings } from "../config/settings";
@@ -128,6 +129,12 @@ export interface BashExecutorOptions {
 	/** Session tool commands the embedded shell resolves during this run. Other shells never see them. */
 	commands?: ShellCommands;
 	/**
+	 * Dispatch log of {@link commands}, filled by the handler as each command runs,
+	 * so a completed run can report which mounted tools ran and their status. The
+	 * array is the owner's: this is a reference, not a copy.
+	 */
+	toolCommands?: ToolCommandDispatch[];
+	/**
 	 * Receives a copy of every byte crossing the command's pipes in the
 	 * embedded shell (`proc://<id>/streams`). The user-shell paths ignore it.
 	 */
@@ -216,6 +223,8 @@ export interface BashResult extends OutputSummary {
 	 * that command.
 	 */
 	fork?: ShellForkOutcome;
+	/** Tool commands this run dispatched, in invocation order. */
+	toolCommands?: ToolCommandDispatch[];
 }
 
 /** How a command that ran in a fork of the busy persistent shell ({@link BashResult.fork}) left the session. */
@@ -1254,6 +1263,7 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 			...(outputIncomplete ? { outputIncomplete: true } : {}),
 			...settleTrace(),
 			...(await settleFork()),
+			...(options?.toolCommands?.length ? { toolCommands: [...options.toolCommands] } : {}),
 			...(await dump(outputIncomplete ? formatOutputIncompleteNotice(winner.result.exitCode) : undefined)),
 		};
 	} catch (err) {

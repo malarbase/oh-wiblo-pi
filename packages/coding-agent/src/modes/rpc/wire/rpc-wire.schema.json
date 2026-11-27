@@ -2996,6 +2996,12 @@
 				"fork": {
 					"$ref": "#/$defs/ShellForkOutcome",
 					"description": "Set when the command overlapped another one on the session's persistent shell and ran in a fork of it."
+				},
+				"toolCommands": {
+					"type": "array",
+					"items": {
+						"$ref": "#/$defs/ToolCommandDispatch"
+					}
 				}
 			},
 			"required": [
@@ -3006,6 +3012,34 @@
 				"totalBytes",
 				"outputLines",
 				"outputBytes"
+			]
+		},
+		"ToolCommandDispatch": {
+			"type": "object",
+			"properties": {
+				"tool": {
+					"type": "string"
+				},
+				"mode": {
+					"enum": [
+						"help",
+						"execute"
+					],
+					"type": "string"
+				},
+				"exitCode": {
+					"type": "integer"
+				},
+				"args": {
+					"type": "object",
+					"properties": {},
+					"additionalProperties": {}
+				}
+			},
+			"required": [
+				"tool",
+				"mode",
+				"exitCode"
 			]
 		},
 		"ShellForkOutcome": {

@@ -3281,6 +3281,18 @@ pub struct BashResult {
 	/// Set when the command overlapped another one on the session's persistent shell and ran in a fork of it.
 	#[serde(default, skip_serializing_if = "Option::is_none")]
 	pub fork: Option<ShellForkOutcome>,
+	#[serde(rename = "toolCommands", default, skip_serializing_if = "Option::is_none")]
+	pub tool_commands: Option<Vec<ToolCommandDispatch>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ToolCommandDispatch {
+	pub tool: String,
+	pub mode: ToolCommandDispatchMode,
+	#[serde(rename = "exitCode")]
+	pub exit_code: i64,
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub args: Option<Map<String, Value>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -6241,6 +6253,24 @@ impl<'de> Deserialize<'de> for LitCompleted {
 			Ok(Self)
 		} else {
 			Err(D::Error::custom(format!("expected \"completed\", got {value}")))
+		}
+	}
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ToolCommandDispatchMode {
+	#[serde(rename = "help")]
+	Help,
+	#[serde(rename = "execute")]
+	Execute,
+}
+
+impl ToolCommandDispatchMode {
+	/// Wire value.
+	pub fn as_str(self) -> &'static str {
+		match self {
+			Self::Help => "help",
+			Self::Execute => "execute",
 		}
 	}
 }

@@ -1513,6 +1513,13 @@ export class BashTool implements AgentTool<BashToolSchema, BashToolDetails> {
 		if (wallTimeMs !== undefined) {
 			details.wallTimeMs = wallTimeMs;
 		}
+		// The mounted commands this run dispatched, copied before the executor's
+		// reference goes out of scope: the renderer and the result contract read
+		// them from here, not from the shell that ran them. The interactive PTY
+		// path never mounts commands, so only `executeBash` carries them.
+		if ("toolCommands" in result && result.toolCommands?.length) {
+			details.toolCommands = [...result.toolCommands];
+		}
 		if (failedExit) {
 			details.exitCode = exitCode;
 		}

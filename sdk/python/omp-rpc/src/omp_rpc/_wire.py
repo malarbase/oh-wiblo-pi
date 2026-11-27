@@ -752,6 +752,15 @@ class BashResult:
     """The embedded shell's final `ShellTrace` of the run; only when the caller asked for one."""
     fork: ShellForkOutcome | None = None
     """Set when the command overlapped another one on the session's persistent shell and ran in a fork of it."""
+    tool_commands: tuple[ToolCommandDispatch, ...] | None = None
+
+
+@dataclass(slots=True, frozen=True, kw_only=True)
+class ToolCommandDispatch:
+    tool: str
+    mode: Literal["help", "execute"]
+    exit_code: int
+    args: JsonObject | None = None
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -2280,6 +2289,17 @@ def parse_bash_result(value: object, path: str = "BashResult") -> BashResult:
         images=optional(payload, "images", array(parse_image_content), path),
         trace=optional(payload, "trace", decode_json_object, path),
         fork=optional(payload, "fork", parse_shell_fork_outcome, path),
+        tool_commands=optional(payload, "toolCommands", array(parse_tool_command_dispatch), path),
+    )
+
+
+def parse_tool_command_dispatch(value: object, path: str = "ToolCommandDispatch") -> ToolCommandDispatch:
+    payload = expect_object(value, path)
+    return ToolCommandDispatch(
+        tool=required(payload, "tool", decode_str, path),
+        mode=required(payload, "mode", cast('Decoder[Literal["help", "execute"]]', literal(frozenset({"help", "execute"}))), path),
+        exit_code=required(payload, "exitCode", decode_int, path),
+        args=optional(payload, "args", decode_json_object, path),
     )
 
 
@@ -4562,6 +4582,7 @@ __all__ = [
     "TodoStatus",
     "TokenUsage",
     "ToolCall",
+    "ToolCommandDispatch",
     "ToolDescriptor",
     "ToolExecutionEndEvent",
     "ToolExecutionStartEvent",
@@ -4746,6 +4767,7 @@ __all__ = [
     "parse_todo_reminder_event",
     "parse_token_usage",
     "parse_tool_call",
+    "parse_tool_command_dispatch",
     "parse_tool_descriptor",
     "parse_tool_execution_end_event",
     "parse_tool_execution_start_event",

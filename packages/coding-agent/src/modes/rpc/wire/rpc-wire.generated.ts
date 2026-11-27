@@ -592,6 +592,14 @@ export interface BashResult {
 	trace?: Record<string, unknown>;
 	/** Set when the command overlapped another one on the session's persistent shell and ran in a fork of it. */
 	fork?: ShellForkOutcome;
+	toolCommands?: ToolCommandDispatch[];
+}
+
+export interface ToolCommandDispatch {
+	tool: string;
+	mode: "help" | "execute";
+	exitCode: number;
+	args?: Record<string, unknown>;
 }
 
 export interface ShellForkOutcome {

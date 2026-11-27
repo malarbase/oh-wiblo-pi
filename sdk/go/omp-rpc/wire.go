@@ -2705,7 +2705,8 @@ type BashResult struct {
 	// The embedded shell's final `ShellTrace` of the run; only when the caller asked for one.
 	Trace map[string]json.RawMessage `json:"trace,omitempty"`
 	// Set when the command overlapped another one on the session's persistent shell and ran in a fork of it.
-	Fork *ShellForkOutcome `json:"fork,omitempty"`
+	Fork         *ShellForkOutcome     `json:"fork,omitempty"`
+	ToolCommands []ToolCommandDispatch `json:"toolCommands,omitempty"`
 }
 
 func (v *BashResult) UnmarshalJSON(data []byte) error {
@@ -2743,11 +2744,57 @@ func (v *BashResult) decodeFrom(raw map[string]json.RawMessage) error {
 	d.optional("images", &out.Images)
 	d.optional("trace", &out.Trace)
 	d.optional("fork", &out.Fork)
+	d.optional("toolCommands", &out.ToolCommands)
 	if d.err != nil {
 		return d.err
 	}
 	*v = out
 	return nil
+}
+
+type ToolCommandDispatch struct {
+	Tool     string                     `json:"tool"`
+	Mode     ToolCommandDispatchMode    `json:"mode"`
+	ExitCode int64                      `json:"exitCode"`
+	Args     map[string]json.RawMessage `json:"args,omitempty"`
+}
+
+func (v *ToolCommandDispatch) UnmarshalJSON(data []byte) error {
+	return decodeWith(data, "ToolCommandDispatch", v.decodeFrom)
+}
+
+func (v *ToolCommandDispatch) decodeFrom(raw map[string]json.RawMessage) error {
+	var out ToolCommandDispatch
+	d := fieldDecoder{raw: raw, owner: "ToolCommandDispatch"}
+	d.required("tool", &out.Tool)
+	d.required("mode", &out.Mode)
+	d.required("exitCode", &out.ExitCode)
+	d.optional("args", &out.Args)
+	if d.err != nil {
+		return d.err
+	}
+	*v = out
+	return nil
+}
+
+type ToolCommandDispatchMode string
+
+const (
+	ToolCommandDispatchModeHelp    ToolCommandDispatchMode = "help"
+	ToolCommandDispatchModeExecute ToolCommandDispatchMode = "execute"
+)
+
+func (v *ToolCommandDispatchMode) UnmarshalJSON(data []byte) error {
+	s, err := decodeString(data, "ToolCommandDispatchMode")
+	if err != nil {
+		return err
+	}
+	switch value := ToolCommandDispatchMode(s); value {
+	case ToolCommandDispatchModeHelp, ToolCommandDispatchModeExecute:
+		*v = value
+		return nil
+	}
+	return unknownValue("ToolCommandDispatchMode", s)
 }
 
 type ShellForkOutcome struct {
