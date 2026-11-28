@@ -19,7 +19,7 @@
 # `git rev-list --count upstream/main..main` drifts from this without a
 # deliberate registry update (rebuild, merge, or intentional commit drop).
 generatedAt: "2026-10-22T06:01:20Z"
-expected_fork_commit_count: 132
+expected_fork_commit_count: 134
 
 harness:
   version: 1
@@ -786,7 +786,7 @@ features:
         note: "Upstream replaced the per-scope broker with one daemon (8966bff8aa, src/daemon/). The fork keeps the broker layer for now: adopting src/daemon/ pulls in 16 subsystems the fork never took (disasm/*, irc/*, lsp/uri + watched-files, mcp/host/*, session/transcript-index*, async/notify, exec/shell-process, cli/ps-model, tools/streaming-output, utils/text-width) at ~9,175 upstream lines with their own further deps - that is the 8296-commit gap, not a broker divergence. Fork delta is 10 lines at broker.ts:880-889 (PTY start exports SHELL in env because the `exec` wrapping defeated node-pty's `shell` option); it is obsolete under upstream's structure, which builds ProcSpec via shellProcessCommand({...}) + env: { ...shell.env, ...params.env } where procmgr's buildSpawnEnv already sets SHELL (packages/utils/src/procmgr.ts:48). So the daemon migration carries no fork code across - only the subsystem adoption. launch/client.ts, services.ts, paths.ts, ensure.ts, presence.ts, protocol.ts are byte-identical to the merge-base upstream, so they re-sync for free."
 
   - name: "Tool command transport (bash commands)"
-    description: "The upstream command transport adopted on top of the fork's own host-command seam: discoverable tools mount as commands a bash run resolves by leading word. The fork's stack is upstream's modules plus the wiring the fork needed — the engine seam (Shell host-command seam feature), specialToolCommands presented over the fork's xd:// devices rather than upstream's standalone resolve/reject/propose tools, and tools.commands (default off) so no session changes mounting without opting in."
+    description: "The upstream command transport adopted on top of the fork's own host-command seam: discoverable tools mount as commands a bash run resolves by leading word. The fork's stack is upstream's modules plus the wiring the fork needed — the engine seam (Shell host-command seam feature), specialToolCommands presented over the fork's xd:// devices rather than upstream's standalone resolve/reject/propose tools, and tools.commands (default on) so the transport is the fork's default, with `false` restoring top-level presentation."
     owned_paths:
       - "packages/coding-agent/src/tools/tool-commands.ts"
       - "packages/coding-agent/src/tools/streaming-output.ts"
@@ -803,6 +803,8 @@ features:
       - "packages/coding-agent/src/prompts/system/tool-command-catalog.md"
       - "packages/coding-agent/src/prompts/system/tool-command-description-cut.md"
       - "packages/tui/src/tools/bash.ts"
+      - "packages/tui/src/chat/tool-execution.ts"
+      - "packages/tui/src/tools/index.ts"
       - "sdk/go/omp-rpc/wire.go"
       - "sdk/python/omp-rpc/src/omp_rpc/_wire.py"
       - "sdk/rust/omp-rpc/src/wire.rs"
@@ -822,6 +824,9 @@ features:
     description: "Tool mounting and dispatch through `write xd://<tool>` — the fork's default transport. Upstream replaced it with a bash command transport (Tool command transport, above); both now live in the fork, xdev as the default and the command transport opt-in per session. The device layer consumes the shared tool-command state rather than keeping a second copy: XdevState aliases ToolCommandState, the resolve/list layer delegates to it, and createXdevState delegates to createToolCommandState."
     owned_paths:
       - "packages/coding-agent/src/tools/xdev.ts"
+      - "packages/coding-agent/src/extensibility/extensions/wrapper.ts"
+      - "packages/coding-agent/src/internal-urls/xd-protocol.ts"
+      - "packages/coding-agent/src/tools/context.ts"
     protecting_tests:
       - "packages/coding-agent/test/write-xdev-dispatch.test.ts"
     upstream_deleted_paths:
