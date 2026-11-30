@@ -57,10 +57,10 @@ pub fn reserved_command_names() -> Vec<String> {
 // Reuse brush's Windows path spellings for host paths presented by the CLI.
 // Re-exported for `pi-natives`: the seam's types live in brush-core, but the
 // native layer only ever depends on the shell.
-pub use brush_core::host_commands::{
-	HostCommandHandler, HostCommandInvocation, HostCommandResult, HostCommands,
+pub use brush_core::{
+	host_commands::{HostCommandHandler, HostCommandInvocation, HostCommandResult, HostCommands},
+	sys::fs::{expand_to_long_path, get_short_path},
 };
-pub use brush_core::sys::fs::{expand_to_long_path, get_short_path};
 // Re-exported for `pi-natives`: the builtins live in `pi-builtins`,
 // but the native layer only ever depends on the shell.
 pub use pi_builtins::{
