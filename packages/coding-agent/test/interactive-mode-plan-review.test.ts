@@ -1708,11 +1708,16 @@ describe("InteractiveMode plan review rendering", () => {
 			await mode.openPlanReview();
 
 			expect(warn).not.toHaveBeenCalled();
-			expect(approval).toHaveBeenCalledWith({
-				planFilePath: "local://forklift-bootstrap.md",
-				title: "Forklift-bootstrap",
-				planExists: true,
-			});
+			// Upstream's openPlanReview passes the abortTurn/onOpened options object; the fork
+			// asserts the review details, not that internal second argument's exact shape.
+			expect(approval).toHaveBeenCalledWith(
+				{
+					planFilePath: "local://forklift-bootstrap.md",
+					title: "Forklift-bootstrap",
+					planExists: true,
+				},
+				expect.anything(),
+			);
 		});
 
 		it.each([

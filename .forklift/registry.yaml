@@ -19,7 +19,7 @@
 # `git rev-list --count upstream/main..main` drifts from this without a
 # deliberate registry update (rebuild, merge, or intentional commit drop).
 generatedAt: "2026-10-22T06:01:20Z"
-expected_fork_commit_count: 134
+expected_fork_commit_count: 136
 
 harness:
   version: 1
@@ -115,12 +115,59 @@ features:
     protecting_tests:
       - "test/settings-provenance.test.ts"
       - "test/settings-manager.test.ts"
+    implementation: |
+      ## Intent
+      Let users see which config layer supplies a setting and write/revert it in project or user-global scope without touching env-supplied values.
+      ## Upstream behavior changed
+      Upstream has one writable config layer; the fork adds provenance, scoped writes, override/project/global/default precedence and explicit reverts.
+      ## Invariants
+      - getLayer precedence stays override > project > global > default.
+      - Project writes persist to <project>/.omp/config.yml and notify listeners; global writes go through the registry plumbing.
+      - UI layer badges, Ctrl+S scope toggle and Delete revert keep calling host getLayer/set/clear.
+      ## Entry points
+      - packages/coding-agent/src/config/settings.ts:Settings.set
+      - packages/coding-agent/src/config/settings.ts:Settings.getLayer
+      - packages/coding-agent/src/config/settings-ui.ts:createSettingsHost
+      - packages/tui/src/overlays/settings-selector.ts:SettingsSelectorComponent
+      ## Conflict notes
+      Keep the fork's layered settings and pre-rebuild TUI selector; upstream's single-layer manager and TUI deletions lose provenance, scope and revert.
+    upstream_behavior: "Upstream writes settings to one layer with no getLayer provenance, project scope or layer-specific revert."
+    invariants:
+      - "getLayer precedence is override > project > global > default"
+      - "project-scoped set persists to <project>/.omp/config.yml and fires change notifications"
+      - "settings UI badges, Ctrl+S scope toggle and Delete revert remain wired to getLayer/set/clear"
+      - "env-supplied values are never prefilled or persisted"
+    entry_points:
+      - "packages/coding-agent/src/config/settings.ts:Settings.set"
+      - "packages/coding-agent/src/config/settings.ts:Settings.getLayer"
+      - "packages/coding-agent/src/config/settings.ts:Settings.clearProject"
+      - "packages/coding-agent/src/config/settings-ui.ts:createSettingsHost"
+      - "packages/tui/src/overlays/settings-selector.ts:SettingsSelectorComponent"
+    test_command: "bun test test/settings-provenance.test.ts test/settings-manager.test.ts"
 
   - name: "Identity"
     description: "README fork marker"
     owned_paths:
       - "README.md"
     coverage_exempt: "README fork marker - documentation only"
+    implementation: |
+      ## Intent
+      Mark this repository as oh-wiblo-pi, a personal overlay on oh-my-pi, so users and agents can tell it apart from upstream.
+      ## Upstream behavior changed
+      Upstream README brands omp from Stencil Labs with the "A coding agent with the IDE wired in" tagline; the fork replaces it with a personal-fork section.
+      ## Invariants
+      - README keeps the oh-wiblo-pi name/tagline, the personal-fork credit line and the additive-overlay explanation.
+      - The curated-skills, opinionated-defaults and extended-config-discovery description remains, along with the pi-mono -> oh-my-pi -> oh-wiblo-pi lineage.
+      ## Entry points
+      - README.md:oh-wiblo-pi
+      ## Conflict notes
+      Keep the fork identity marker; take upstream documentation additions elsewhere but never restore the omp-only tagline or drop the personal-fork credits.
+    upstream_behavior: "Upstream's README presents omp by Stencil Labs and has no oh-wiblo-pi identity or personal-overlay section."
+    invariants:
+      - "README retains the oh-wiblo-pi name, personal-fork credit and additive-overlay description"
+      - "sync never overwrites the fork identity section with upstream's omp tagline"
+    entry_points:
+      - "README.md:oh-wiblo-pi"
 
   - name: "Ask mode"
     owned_paths:
@@ -130,6 +177,31 @@ features:
       - "packages/coding-agent/src/slash-commands/builtin-registry.ts"
     protecting_tests:
       - "test/modes/ask-mode/"
+    implementation: |
+      ## Intent
+      Add a read-only conversation mode for codebase Q&A; mutating tools stay blocked until the user approves a switch to agent mode.
+      ## Upstream behavior changed
+      Upstream has no ask mode, /ask command or read-only tool guard; the fork adds mode state, prompt injection and guarded tool execution.
+      ## Invariants
+      - /ask toggles ask mode and /agent exits it; the guard reads live mode state on every tool call.
+      - ask-mode-context.md is injected only while ask mode is enabled and is not echoed back from history.
+      ## Entry points
+      - packages/coding-agent/src/modes/ask-mode/ask-mode-guard.ts:enforceAskModeGuard
+      - packages/coding-agent/src/modes/ask-mode/tool-guard.ts:wrapToolWithAskModeGuard
+      - packages/coding-agent/src/session/agent-session.ts:getAskModeState
+      - packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY
+      ## Conflict notes
+      Keep the fork blocks in agent-session.ts and builtin-registry.ts (ask state, context prompt, /ask); take upstream changes elsewhere and never drop the guard modules.
+    upstream_behavior: "Upstream ships no read-only Ask mode, /ask command or ask-mode tool guard."
+    invariants:
+      - "/ask toggles ask mode and /agent exits it; non-readonly tools and mutating bash calls are blocked with a switch_mode(\"agent\") hint."
+      - "The ask-mode system-prompt context is injected only while the mode is enabled and is not repeated from prior turns."
+    entry_points:
+      - "packages/coding-agent/src/modes/ask-mode/ask-mode-guard.ts:enforceAskModeGuard"
+      - "packages/coding-agent/src/modes/ask-mode/tool-guard.ts:wrapToolWithAskModeGuard"
+      - "packages/coding-agent/src/session/agent-session.ts:getModeContextPrompt"
+      - "packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY"
+    test_command: "bun test packages/coding-agent/test/modes/ask-mode/"
 
   - name: "switch_mode tool"
     description: "Agent-initiated mode switch; always active at top level, never xd://-mounted"
@@ -144,6 +216,34 @@ features:
       - "test/sdk-switch-mode-wiring.test.ts"
       - "test/tools/switch-mode.test.ts"
       - "test/tools/index.test.ts"
+    implementation: |
+      ## Intent
+      Let the model request a mode transition itself instead of relying on operator keybindings; generalize the old exit_plan_mode path into a top-level hidden tool that reports the true outcome back to the model.
+      ## Upstream behavior changed
+      Upstream has no agent-callable switch_mode tool; mode changes are operator-driven, so the result text and system-prompt mode line are fork-only.
+      ## Invariants
+      - switch_mode stays a hidden top-level tool, never xd://-mounted, with mode names agent/ask/plan/debug/goal.
+      - Mode is derived from live flags; no cached activeMode may reappear or desync the tool and keyboard cycle.
+      - A no-op request skips confirmation, a paused plan/goal is not a no-op, and declined or unavailable switches report the real ending mode.
+      ## Entry points
+      - packages/coding-agent/src/tools/switch-mode.ts:SwitchModeTool
+      - packages/coding-agent/src/tools/index.ts:HIDDEN_TOOLS
+      - packages/coding-agent/src/modes/mode-state.ts:deriveModeSnapshot
+      - packages/coding-agent/src/modes/interactive-mode.ts:handleSwitchModeTool
+      ## Conflict notes
+      Keep the fork side on tool registration and mode-state hunks; upstream has no equivalent tool. Merge unrelated tool plumbing but reapply the switch_mode factory and derived-snapshot contract.
+    upstream_behavior: "Upstream has no agent-callable switch_mode tool; mode changes are operator-driven, so the model-visible outcome text and system-prompt mode line are fork-only."
+    invariants:
+      - "switch_mode is always active at top level and never mounted as an xd:// tool command."
+      - "The current mode is derived from live flags, never from a cached activeMode field."
+      - "No-op requests skip confirmation; paused plan/goal requests resume rather than short-circuit; declined and unavailable switches report the ending mode."
+      - "The tool result text and system-prompt mode line state the harness mode the model can rely on."
+    entry_points:
+      - "packages/coding-agent/src/tools/switch-mode.ts:SwitchModeTool"
+      - "packages/coding-agent/src/tools/index.ts:HIDDEN_TOOLS"
+      - "packages/coding-agent/src/modes/mode-state.ts:deriveModeSnapshot"
+      - "packages/coding-agent/src/modes/interactive-mode.ts:handleSwitchModeTool"
+    test_command: "bun test test/tools/switch-mode.test.ts"
 
   - name: "Debug mode"
     description: "Mode directive is appended by AgentSession.getModeContextPrompt(); the log server is started in enableDebugMode and stopped on disable/dispose"
@@ -155,6 +255,35 @@ features:
     protecting_tests:
       - "test/modes/debug-mode/"
       - "test/slash-commands/debug.test.ts"
+    implementation: |
+      ## Intent
+      Add a model-visible debug harness mode that forbids code-only fixes and requires runtime evidence from a local NDJSON log endpoint.
+      ## Upstream behavior changed
+      Upstream has no debug harness mode and its `/debug` name selects the debugger-tool UI; the fork reserves `/debug` for the toggle and keeps the selector at `/debug tools`.
+      ## Invariants
+      - Enabling starts a loopback-only Bun.serve on port 0; POST /ingest/<sessionId> appends NDJSON to .pi/debug-<sessionId>.log; disabling or dispose stops the server.
+      - getModeContextPrompt renders debug-mode-context.md with ingestUrl/logPath/sessionId and is appended last so ask mode still wins and cached prompt prefixes stay stable.
+      - A bind race with disable stops the late server; instrumentation must remain until log-proven verification and user confirmation.
+      ## Entry points
+      - packages/coding-agent/src/modes/debug-mode/log-server.ts:startLogServer
+      - packages/coding-agent/src/session/agent-session.ts:enableDebugMode
+      - packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY
+      - packages/coding-agent/src/prompts/system/debug-mode-context.md:debug_mode_logging
+      ## Conflict notes
+      Keep the fork toggle and the lifecycle-array name filter against upstream's `/debug` selector; port unrelated slash-command plumbing but never let the upstream selector reclaim the bare name.
+    upstream_behavior: "Upstream has no debug harness mode and binds `/debug` to its debugger-tool selector; the fork reserves the bare command for a mode toggle and keeps the selector at `/debug tools`."
+    invariants:
+      - "Debug mode starts a loopback-only log server (port 0) whose POST /ingest/<sessionId> appends NDJSON to .pi/debug-<sessionId>.log, and stops it on disable or dispose."
+      - "The mode directive is rendered with live ingestUrl/logPath/sessionId, appended last, and ask mode still takes precedence."
+      - "A disable racing server bind stops the late handle; the model must not fix without runtime log evidence or remove instrumentation before verified success."
+    entry_points:
+      - "packages/coding-agent/src/modes/debug-mode/log-server.ts:startLogServer"
+      - "packages/coding-agent/src/modes/debug-mode/state.ts:DebugModeState"
+      - "packages/coding-agent/src/session/agent-session.ts:enableDebugMode"
+      - "packages/coding-agent/src/session/agent-session.ts:getModeContextPrompt"
+      - "packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY"
+      - "packages/coding-agent/src/prompts/system/debug-mode-context.md:debug_mode_logging"
+    test_command: "bun test test/modes/debug-mode/debug-log-server.test.ts test/modes/debug-mode/debug-mode-context-injection.test.ts test/slash-commands/debug.test.ts"
 
   - name: "Local discovery + two-level scan"
     description: "Providers self-register on import; discovery/index.ts is the only trigger and MUST keep importing ./pi"
@@ -164,6 +293,30 @@ features:
       - "packages/coding-agent/src/discovery/pi.ts"
     protecting_tests:
       - "test/discovery/pi-provider.test.ts"
+    implementation: |
+      ## Intent
+      Self-register the local `.pi` provider on import so user and project config, skills, slash commands, MCP, settings and other capabilities are discovered without a central loader.
+      ## Upstream behavior changed
+      Upstream has no `.pi` provider and no self-registration trigger; the fork adds `pi.ts` (nine capabilities) plus the `./pi` import in `discovery/index.ts`, and skill metadata/group parsing in `helpers.ts`.
+      ## Invariants
+      - `discovery/index.ts` keeps `import "./pi"` — dropping it silently disables the whole provider.
+      - `pi.ts` keeps all nine `registerProvider` calls with `PROVIDER_ID = "pi"` at priority 90.
+      - Two-level scan stays: user `~/.pi/agent/…` and project `.pi/…` (project walks ancestors up to the repo root); `author`/`repo`/`tags` come from frontmatter or `metadata`, `group` from the skill directory name.
+      ## Entry points
+      - packages/coding-agent/src/discovery/index.ts:import "./pi"
+      - packages/coding-agent/src/discovery/pi.ts:loadSkills
+      - packages/coding-agent/src/discovery/helpers.ts:scanSkillsFromDir
+      ## Conflict notes
+      Keep the fork import and `pi.ts` self-registration on the upstream discovery side; take upstream additions to other providers but never resolve a conflict by dropping `./pi`.
+    upstream_behavior: "Upstream discovers none of the local `.pi` layout and has no import-time self-registering `pi` provider."
+    invariants:
+      - "discovery/index.ts keeps the `./pi` import; all nine pi capabilities self-register on import."
+      - "Skills are scanned at both user (`~/.pi/agent/skills`) and project (`.pi/skills`, ancestors up to repo root) levels with author/repo/tags/group metadata."
+    entry_points:
+      - "packages/coding-agent/src/discovery/index.ts:import \"./pi\""
+      - "packages/coding-agent/src/discovery/pi.ts:loadSkills"
+      - "packages/coding-agent/src/discovery/helpers.ts:scanSkillsFromDir"
+    test_command: "bun test packages/coding-agent/test/discovery/pi-provider.test.ts"
 
   - name: "Skill grouping"
     owned_paths:
@@ -180,6 +333,34 @@ features:
         note: "fork extension list on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
     protecting_tests:
       - "test/extensions/skill-grouping.test.ts"
+    implementation: |
+      ## Intent
+      Group skills in the extension dashboard so users can discover and bulk-toggle them by author, repo, tag, or directory instead of per-skill ids.
+      ## Upstream behavior changed
+      Upstream offers flat per-extension toggles with no skill metadata axes and rebuilt the TUI; the fork keeps the pre-rebuild dashboard with grouping on top.
+      ## Invariants
+      - Skill carries author/repo/tags/group (group falls back to directory) parsed from frontmatter.
+      - Group-header toggles write synthetic `skill-<axis>:<value>` keys plus every member id into `disabledExtensions`; `isSkillDisabledByGroup` resolves them and re-enabling one skill clears its synthetic keys.
+      - Axis cycles dir -> tag -> repo -> author; skills lacking metadata on the active axis stay flat rather than getting dummy headers.
+      ## Entry points
+      - packages/coding-agent/src/capability/skill.ts:Skill
+      - packages/coding-agent/src/modes/components/extensions/state-manager.ts:isSkillDisabledByGroup
+      - packages/tui/src/overlays/extensions/extension-dashboard.ts:toggleSkillGroup
+      - packages/tui/src/overlays/extensions/extension-list.ts:cycleGroupingAxis
+      ## Conflict notes
+      Keep the fork's group-aware resolution and pre-rebuild TUI files when upstream's flat toggles or TUI rebuild conflict; port upstream disabled-extension changes into these seams.
+    upstream_behavior: "Upstream has flat per-extension toggles with no skill grouping metadata and no longer ships these pre-rebuild TUI files."
+    invariants:
+      - "Skill frontmatter author/repo/tags are parsed and group falls back to the skill directory."
+      - "Bulk group toggles persist synthetic `skill-<axis>:<value>` keys and member ids in `disabledExtensions`, resolved by isSkillDisabledByGroup."
+      - "Re-enabling an individual skill clears every synthetic group key applying to it."
+      - "Grouping axis cycles dir -> tag -> repo -> author; unmatched skills remain flat."
+    entry_points:
+      - "packages/coding-agent/src/modes/components/extensions/state-manager.ts:createExtensionSettingsAdapter"
+      - "packages/coding-agent/src/modes/components/extensions/state-manager.ts:toggleGroup"
+      - "packages/tui/src/overlays/extensions/extension-dashboard.ts:toggleSkillGroup"
+      - "packages/tui/src/overlays/extensions/extension-list.ts:cycleGroupingAxis"
+    test_command: "bun test packages/coding-agent/test/extensions/skill-grouping.test.ts"
 
   - name: "ACP: session role model cycle"
     description: "Exposes the session's configured role-model cycle (the TUI slider's counterpart) as an ACP select config option, and carries the user's plan-refinement feedback back through the elicitation reply so the plan can be updated instead of only approved"
@@ -189,11 +370,61 @@ features:
       - "packages/coding-agent/test/acp-agent.test.ts"
       - "packages/coding-agent/test/acp-event-mapper.test.ts"
       - "packages/coding-agent/test/acp-lazy-startup.test.ts"
+    implementation: |
+      ## Intent
+      Give ACP clients the TUI slider's role-tier switch and return the user's plan-refinement text to the agent instead of a bare refine signal.
+      ## Upstream behavior changed
+      Upstream publishes no role config option and uses a two-value approve/refine select over a 12-line plan preview; it carries no feedback back to the agent.
+      ## Invariants
+      - The `role` option is hidden when no role cycle is configured; an unknown role write still throws.
+      - A role write is session-scoped via `applyRoleModel()` and never persisted to settings.
+      - Only the explicit `Approve plan` value approves; cancel, dismissal and timeout keep plan mode active.
+      - Refinement feedback is echoed into the agent tool result; empty feedback keeps the original guidance.
+      ## Entry points
+      - packages/coding-agent/src/modes/acp/acp-agent.ts:AcpAgent.setSessionConfigOption
+      - packages/coding-agent/src/modes/acp/acp-agent.ts:AcpAgent.#buildConfigOptions
+      - packages/coding-agent/src/modes/acp/acp-agent.ts:AcpAgent.#requestAcpPlanApprovalChoice
+      ## Conflict notes
+      Keep the fork's role option, feedback form and 32 KiB bounded plan body; upstream's simpler boolean elicitation on the same hunks must not win.
+    upstream_behavior: "Upstream ACP has no role config option and asks approval with a two-value select over a 12-line preview, without user feedback."
+    invariants:
+      - "Hide the role select when no cycle is configured; reject unknown role values."
+      - "Apply role changes to the session only, never to persisted settings."
+      - "Approve only on the explicit approve value; dismissal, cancel and timeout must not approve."
+      - "Carry elicitation feedback into the refinement text returned to the agent."
+    entry_points:
+      - "packages/coding-agent/src/modes/acp/acp-agent.ts:AcpAgent.setSessionConfigOption"
+      - "packages/coding-agent/src/modes/acp/acp-agent.ts:AcpAgent.#buildConfigOptions"
+      - "packages/coding-agent/src/modes/acp/acp-agent.ts:AcpAgent.#requestAcpPlanApprovalChoice"
+      - "packages/coding-agent/src/modes/acp/acp-agent.ts:AcpAgent.#handleAcpPlanProposal"
+    test_command: "bun test packages/coding-agent/test/acp-agent.test.ts packages/coding-agent/test/acp-event-mapper.test.ts packages/coding-agent/test/acp-lazy-startup.test.ts"
 
   - name: "baseUrl resolution"
     coverage_exempt: "resolveProviderBaseUrl is exercised through model-registry composition in provider/discovery suites; no dedicated baseUrl contract test"
     owned_paths:
       - "packages/coding-agent/src/config/model-registry.ts"
+    implementation: |
+      ## Intent
+      Keep `ModelsConfigFile` re-exported from the model-registry module: that module is the fork's public seam for model configuration while baseUrl decisions stay with the shared resolver.
+      ## Upstream behavior changed
+      Upstream imports `ModelsConfigFile` only from `config/models-config` and does not re-export it through `config/model-registry`; the fork adds that single re-export.
+      ## Invariants
+      - `packages/coding-agent/src/config/model-registry.ts` continues to export `ModelsConfigFile` so registry consumers keep compiling.
+      - `resolveProviderBaseUrl` stays the single decision point for provider baseUrl application, honoring `baseUrlApis` scoping and provider-wide `transport: "pi-native"`.
+      - The registry's configured baseUrl path (`normalizeLiteLLMDiscoveryBaseUrl` / `normalizeBareDiscoveryBaseUrl`) and `#descriptorBaseUrl` precedence stay intact.
+      ## Entry points
+      - packages/coding-agent/src/config/model-registry.ts:ModelsConfigFile
+      - packages/coding-agent/src/config/model-patch.ts:resolveProviderBaseUrl
+      ## Conflict notes
+      Keep the fork's re-export in import/export hunks; take upstream changes to the baseUrl resolver itself unless they remove the scoping or pi-native precedence above.
+    upstream_behavior: "Upstream has no ModelsConfigFile re-export from model-registry; it imports the config file directly from config/models-config."
+    invariants:
+      - "model-registry.ts keeps exporting ModelsConfigFile."
+      - "resolveProviderBaseUrl remains the single baseUrl decision point with baseUrlApis scoping and pi-native precedence."
+      - "Configured models.yml baseUrl normalization and descriptor baseUrl precedence survive rebase."
+    entry_points:
+      - "packages/coding-agent/src/config/model-registry.ts:ModelsConfigFile"
+      - "packages/coding-agent/src/config/model-patch.ts:resolveProviderBaseUrl"
 
   - name: "enabledModels glob matches slash-bearing model ids"
     description: "matchingGlobModels flattens the model-id separator before applying a Bun.Glob star, so enabledModels globs such as zro/* match slash-bearing ids (zro/zai-org/glm-5.3-flash). Required by the Zro gateway integration: upstream's single-segment star matched nothing, and the resulting empty scope failed startup with a misleading 'no usable credentials' error."
@@ -202,16 +433,85 @@ features:
       - "packages/coding-agent/test/model-resolver.test.ts"
     protecting_tests:
       - "packages/coding-agent/test/model-resolver.test.ts"
+    implementation: |
+      ## Intent
+      Zro-style gateways serve slash-bearing upstream ids (`zai-org/glm-5.3-flash`) behind a provider (`zro`); `enabledModels: ["zro/*"]` must keep them in scope so startup does not fail with a misleading "no usable credentials" error.
+      ## Upstream behavior changed
+      Upstream matched `provider/modelId` with a single-segment `Bun.Glob` star, so `zro/*` matched nothing for slash-bearing ids.
+      ## Invariants
+      - `matchingGlobModels` lowercases, flattens `/` in the model id to `-`, and matches `${provider}/${flattenedId}` plus the bare flattened id.
+      - Star globs never bleed across providers (`deepseek-*` matches only the `aiand` slash-id provider).
+      - Both `filterAvailableModelsByEnabledPatterns` and `resolveAllowedModels` see the widened scope.
+      ## Entry points
+      - packages/coding-agent/src/config/model-resolver.ts:matchingGlobModels
+      - packages/coding-agent/src/config/model-resolver.ts:filterAvailableModelsByEnabledPatterns
+      ## Conflict notes
+      Keep the fork's flattened-id glob match over upstream's raw `provider/id` match; the regression test locks the Zro case.
+    upstream_behavior: "Upstream's single-segment Bun.Glob star cannot match slash-bearing model ids, so provider/* enabledModels globs select nothing."
+    invariants:
+      - "matchingGlobModels flattens id slashes to '-' before matching provider/id and bare id with a lowercased Bun.Glob."
+      - "Provider-scoped star globs never match models from another provider."
+    entry_points:
+      - "packages/coding-agent/src/config/model-resolver.ts:matchingGlobModels"
+      - "packages/coding-agent/src/config/model-resolver.ts:filterAvailableModelsByEnabledPatterns"
+    test_command: "bun test packages/coding-agent/test/model-resolver.test.ts"
 
   - name: "Zro gateway launch via the omp binary name"
     description: "zro (github.com/moonmath-ai/zro) spawns whatever `omp` resolves to on PATH, so the fork is launched through the compiled `dist/omp` entry the build already emits. Setup is documented in docs/zro-launcher.md; the fork ships no launcher script."
     owned_paths:
       - "docs/zro-launcher.md"
+    implementation: |
+      ## Intent
+      Document launching this fork through Zro, which spawns the `omp` name from PATH; that name must be the build's byte-identical `dist/omp`, with no launcher script.
+      ## Upstream behavior changed
+      Upstream has no Zro launch documentation or PATH guidance, so an unmodified `omp` on PATH launches upstream instead of the fork.
+      ## Invariants
+      - The build keeps emitting `dist/omp` alongside `dist/owp`; the fork ships no wrapper or launcher script.
+      - Zro's isolated config.yml, zro.yml, models.yml and mcp.json are read through OWP's existing config knobs.
+      - `enabledModels: ["zro/*"]` still needs the slash-bearing glob fix so gateway ids such as `zro/zai-org/glm-5.3-flash` resolve.
+      - PATH setup must replace the mise shim that actually wins PATH, not only `~/.local/bin/omp`.
+      ## Entry points
+      - docs/zro-launcher.md:No separate binary, no launcher script
+      - packages/coding-agent/scripts/build-binary.ts:ompPath
+      - packages/coding-agent/src/config/model-resolver.ts:matchingGlobModels
+      ## Conflict notes
+      Keep the fork doc, dual-name build output and glob fix; take upstream code changes that do not remove those seams.
+    upstream_behavior: "Upstream ships no Zro launch path; its `omp` binary on PATH is what Zro would spawn without this fork's build and docs."
+    invariants:
+      - "no launcher script is added; `dist/omp` stays byte-identical to `dist/owp`"
+      - "Zro-written config.yml, zro.yml, models.yml and mcp.json remain consumable by OWP"
+      - "slash-bearing enabledModels globs keep matching so startup does not fail with the misleading credentials error"
+    entry_points:
+      - "docs/zro-launcher.md:No separate binary, no launcher script"
+      - "packages/coding-agent/scripts/build-binary.ts:ompPath"
+      - "packages/coding-agent/src/config/model-resolver.ts:matchingGlobModels"
 
   - name: "openai-compatible discovery"
     coverage_exempt: "covered by the catalog discovery suites run with the catalog package"
     owned_paths:
       - "packages/coding-agent/src/config/model-registry.ts"
+    implementation: |
+      ## Intent
+      Keep user-configured OpenAI-compatible endpoints (LiteLLM/proxy gateways) discoverable through the registry so custom gateways supply their own model lists.
+      ## Upstream behavior changed
+      The fork originally added LiteLLM-backed openai-compatible discovery (f18843345d); upstream now owns the discovery pipeline, and the surviving fork-specific wiring is the ModelsConfigFile re-export used by catalog discovery composition.
+      ## Invariants
+      - packages/coding-agent/src/config/model-registry.ts still re-exports ModelsConfigFile from models-config so catalog discovery composition can reach it.
+      - Configured providers with an `api` or `discovery.type === "proxy"` keep registering as discoverable, with `openai-completions` as the fallback api.
+      - LiteLLM discovery baseUrls go through normalizeLiteLLMDiscoveryBaseUrl and cached litellm rows keep the versioned `litellm-rich-v5` namespace.
+      ## Entry points
+      - packages/coding-agent/src/config/model-registry.ts:ModelsConfigFile
+      - packages/coding-agent/src/config/model-registry.ts:normalizeLiteLLMDiscoveryBaseUrl
+      ## Conflict notes
+      Keep the re-export and configured-provider discovery path; accept upstream discovery and cache-version improvements that do not remove those seams.
+    upstream_behavior: "Upstream owns the LiteLLM/openai-models-list discovery pipeline; the fork keeps only the registry re-export and composition seam that upstream does not carry."
+    invariants:
+      - "ModelRegistry re-exports ModelsConfigFile for catalog discovery composition"
+      - "proxy-style configured providers stay discoverable with openai-completions as the fallback api"
+      - "LiteLLM discovery baseUrls stay normalized and their cache namespace stays versioned"
+    entry_points:
+      - "packages/coding-agent/src/config/model-registry.ts:ModelsConfigFile"
+      - "packages/coding-agent/src/config/model-registry.ts:normalizeLiteLLMDiscoveryBaseUrl"
 
   - name: "disableStrictTools escape hatch"
     coverage_exempt: "typecheck pins the ModelCompat field; wire behavior is upstream's, the fork only forwards the flag"
@@ -219,6 +519,28 @@ features:
       - "packages/ai/src/providers/anthropic.ts"
       - "packages/ai/src/types.ts"
       - "packages/coding-agent/src/config/model-registry.ts"
+    implementation: |
+      ## Intent
+      Let models.yml opt a provider out of Anthropic strict-tool schemas when an endpoint rejects them, while keeping the fork's pre-rebuild shared AI files working.
+      ## Upstream behavior changed
+      Upstream carries the flag and its Anthropic grammar-retry fallback itself; the fork's delta is forwarding it through the older shared-file layout.
+      ## Invariants
+      - providerConfig.disableStrictTools forces { disableStrictTools: true } into provider overrides, discovery and custom-model compat.
+      - Anthropic transport drops strict flags and the structured-outputs beta when the flag is set or a grammar rejection forces a retry.
+      ## Entry points
+      - packages/coding-agent/src/config/model-registry.ts:#loadCustomModels
+      - packages/ai/src/providers/anthropic.ts:hasStrictAnthropicTools
+      - packages/ai/src/providers/anthropic.ts:dropAnthropicStrictTools
+      ## Conflict notes
+      Keep the fork's flag forwarding in model-registry.ts and the Anthropic flag branches; port upstream's surrounding changes, do not restore the old files wholesale.
+    upstream_behavior: "Upstream already forwards the provider disableStrictTools compat flag and handles strict-tool rejections; the fork only keeps its pre-rebuild wiring."
+    invariants:
+      - "A provider-level disableStrictTools value must reach overrides, discoverable providers and built custom models as compat.disableStrictTools."
+      - "Anthropic requests honoring the flag omit strict tool schemas and the structured-outputs beta, including after a grammar-error retry."
+    entry_points:
+      - "packages/coding-agent/src/config/model-registry.ts:#loadCustomModels"
+      - "packages/ai/src/providers/anthropic.ts:hasStrictAnthropicTools"
+      - "packages/ai/src/providers/anthropic.ts:dropAnthropicStrictTools"
 
   - name: "Google search provider"
     coverage_exempt: "no dedicated google provider test; provider shape is exercised by the shared web-search suites"
@@ -230,6 +552,32 @@ features:
       - path: "packages/coding-agent/src/config/settings-schema.ts"
         upstream_removed_in: "6962d5cd2e"
         note: "Upstream replaced it with the centralized settings registry (config/all-settings.ts + config/registry.ts). The fork still edits this file; port the google-search settings into the registry shape at the next sync instead of restoring the file."
+    implementation: |
+      ## Intent
+      Add keyless Google scraping plus a Google AI Mode engine with bundled-Chromium CAPTCHA handling so web search works without API credentials.
+      ## Upstream behavior changed
+      Upstream ships only a single Google scraper provider, no google-ai engine or CAPTCHA settings, and replaced the fork settings-schema.ts with a centralized settings registry.
+      ## Invariants
+      - GoogleProvider id google stays always available and keyless; GoogleAIProvider id google-ai stays lazily loaded through OWP_PROVIDER_LOADERS.
+      - Captcha behavior/timeout and web-search order settings stay selectable from the settings panel.
+      - A blocked search raises SearchProviderError with a fallback-friendly status instead of hanging.
+      ## Entry points
+      - packages/coding-agent/src/web/search/providers/google.ts:GoogleProvider
+      - packages/coding-agent/src/web/search/providers/google-ai.ts:GoogleAIProvider
+      - packages/coding-agent/src/web/search/provider.ts:OWP_PROVIDER_LOADERS
+      - packages/coding-agent/src/config/settings-schema.ts:SETTINGS_SCHEMA
+      ## Conflict notes
+      Keep both provider files and the settings entries; port google-search settings into config/all-settings.ts + config/registry.ts rather than restoring the upstream-deleted settings-schema.ts.
+    upstream_behavior: "Upstream has one keyless Google scraper provider but no Google AI Mode engine and no CAPTCHA settings, and it replaced settings-schema.ts with a centralized settings registry."
+    invariants:
+      - "GoogleProvider id \"google\" is always available and needs no credential; GoogleAIProvider id \"google-ai\" is loaded lazily through OWP_PROVIDER_LOADERS."
+      - "The web-search order, CAPTCHA behavior and CAPTCHA timeout settings remain wired into the settings schema."
+      - "Traffic or JavaScript challenges surface as SearchProviderError so the provider chain can fall back instead of hanging."
+    entry_points:
+      - "packages/coding-agent/src/web/search/providers/google.ts:GoogleProvider"
+      - "packages/coding-agent/src/web/search/providers/google-ai.ts:GoogleAIProvider"
+      - "packages/coding-agent/src/web/search/provider.ts:OWP_PROVIDER_LOADERS"
+      - "packages/coding-agent/src/config/settings-schema.ts:SETTINGS_SCHEMA"
 
   - name: "SerpAPI search provider"
     description: "Scraper-backed provider; its credential key (LEGACY_ENV_KEYS) lives in the AI package, so a conflict there silently kills availability"
@@ -240,6 +588,35 @@ features:
       - "packages/coding-agent/src/web/search/types.ts"
     protecting_tests:
       - "test/tools/web-search-serpapi.test.ts"
+    implementation: |
+      ## Intent
+      Add a credential-backed SerpAPI scraper engine so fork users can run web search without the catalog-only grounding providers.
+      ## Upstream behavior changed
+      Upstream ships no `serpapi` engine or `SERPAPI_API_KEY` fallback and has only the catalog `web/*` provider set.
+      ## Invariants
+      - `serpapi` stays in OWP_PROVIDER_LOADERS, SEARCH_PROVIDER_LABELS/ORDER/CHOICES and the TUI label map with id `serpapi` and label `SerpAPI`; credential is a stored key or SERPAPI_API_KEY via the AI package's LEGACY_ENV_KEYS.
+      - buildSerpApiUrl sets engine=google, q, api_key and num (numSearchResults > limit > 10), maps recency to tbs and lets googleSearch.tbs override it; answer_box and organic_results become SearchSources with requestId from json_endpoint.
+      - Missing credentials produce the clear SerpAPI message and HTTP/API errors become SearchProviderError so the fallback chain can continue.
+      ## Entry points
+      - packages/coding-agent/src/web/search/providers/serpapi.ts:SerpApiProvider
+      - packages/coding-agent/src/web/search/provider.ts:OWP_PROVIDER_LOADERS
+      - packages/coding-agent/src/web/search/types.ts:OWP_SEARCH_PROVIDER_LABELS
+      - packages/ai/src/env-api-key.ts:LEGACY_ENV_KEYS
+      ## Conflict notes
+      Keep the fork engine, labels and the AI env-key mapping; upstream deletions of the serpapi provider should not be adopted, and a merge of packages/ai/src/stream.ts must preserve its getEnvApiKey call chain.
+    upstream_behavior: "Upstream ships no serpapi engine, no SERPAPI_API_KEY fallback and no SerpAPI label; only the catalog web/* engines are available."
+    invariants:
+      - "The id `serpapi` remains registered and lazily loaded with label `SerpAPI` in both the coding-agent and TUI label maps and in the provider-choice order."
+      - "Availability resolves from an authStorage key or SERPAPI_API_KEY through the AI package legacy env map; absence yields a clear missing-key error instead of a silent skip."
+      - "The URL builder keeps engine=google, num precedence and tbs override rules, and response/HTTP failures surface as SearchProviderError."
+    entry_points:
+      - "packages/coding-agent/src/web/search/providers/serpapi.ts:SerpApiProvider"
+      - "packages/coding-agent/src/web/search/providers/serpapi.ts:buildSerpApiUrl"
+      - "packages/coding-agent/src/web/search/provider.ts:OWP_PROVIDER_LOADERS"
+      - "packages/coding-agent/src/web/search/types.ts:OWP_SEARCH_PROVIDER_LABELS"
+      - "packages/ai/src/env-api-key.ts:LEGACY_ENV_KEYS"
+      - "packages/ai/src/stream.ts:getEnvApiKey"
+    test_command: "bun test test/tools/web-search-serpapi.test.ts"
 
   - name: "Fork web engines reachable through the catalog role chain"
     description: "The fork's serpapi and google-ai engines are only selectable through the catalog - the web role chain resolves catalog models, so an engine without a catalog web/<id> row is loadable but unreachable. The rows live in the fork's copy of the catalog web provider rules."
@@ -247,6 +624,31 @@ features:
       - "packages/catalog/src/compat/rules/providers/web.kdl"
     protecting_tests:
       - "packages/coding-agent/test/web/search/fork-engines.test.ts"
+    implementation: |
+      ## Intent
+      Make the fork's serpapi and google-ai engines actually selectable: the `web` role chain only picks catalog `web/<id>` models, so a loader without a catalog row is unreachable.
+      ## Upstream behavior changed
+      Upstream `web.kdl` lists only upstream engines; this fork adds the `serpapi` and `google-ai` rows (and regenerated catalog artifacts) so the chain and `OWP_PROVIDER_LOADERS` agree.
+      ## Invariants
+      - Both `web/serpapi` and `web/google-ai` seed rows remain in the fork catalog copy with zero costs and `kind "search"`.
+      - IDs match the fork `OWP_PROVIDER_LOADERS` keys; `roleCandidatePool("web", ...)` must contain both.
+      - `providers.webSearchProvider` / `webSearchOrder` still reach the chain through the settings-layer migration.
+      ## Entry points
+      - packages/catalog/src/compat/rules/providers/web.kdl:model "serpapi"
+      - packages/catalog/src/compat/rules/providers/web.kdl:model "google-ai"
+      - packages/coding-agent/src/web/search/provider.ts:OWP_PROVIDER_LOADERS
+      - packages/coding-agent/src/config/model-resolver.ts:resolveRoleChain
+      ## Conflict notes
+      Merge upstream engine rows into the fork's `web.kdl`; never let a catalog refresh overwrite the two fork rows or their loader-matching IDs.
+    upstream_behavior: "Upstream has no catalog rows for the fork's serpapi and google-ai engines, so its web role chain cannot select them."
+    invariants:
+      - "Catalog `web/serpapi` and `web/google-ai` rows survive catalog refreshes and match OWP_PROVIDER_LOADERS keys."
+      - "Every fork engine ID remains in roleCandidatePool(\"web\", ...) and resolvable by resolveRoleChain."
+    entry_points:
+      - "packages/catalog/src/compat/rules/providers/web.kdl:model \"serpapi\""
+      - "packages/coding-agent/src/web/search/provider.ts:OWP_PROVIDER_LOADERS"
+      - "packages/coding-agent/src/config/model-resolver.ts:resolveRoleChain"
+    test_command: "bun test packages/coding-agent/test/web/search/fork-engines.test.ts"
 
   - name: "Plan mode /plan load"
     owned_paths:
@@ -256,6 +658,34 @@ features:
       - "packages/coding-agent/src/slash-commands/builtin-registry.ts"
     protecting_tests:
       - "test/plan-mode/"
+    implementation: |
+      ## Intent
+      Add `/plan load <name>` to reopen a saved plan as a session-local draft and enter plan mode with the source plan's provenance, for review or further refinement.
+      ## Upstream behavior changed
+      Upstream has no `load` subcommand or `loadedFrom` provenance and resolves only `local://` plan URLs, while the fork also handles absolute/relative plan paths.
+      ## Invariants
+      - `/plan load` routes to `handlePlanLoadCommand` (trailing iteration text included), refuses in plan/goal mode or when `plan.enabled` is false, and `/plan run|load` autocompletes saved plan names.
+      - The saved plan is copied to `local://<saved-stem>.md` so report/done files inherit the plan name; `loadedFrom` is recorded in mode data and mode-change history for restore.
+      - `resolvePlanLikePath` normalizes `local://`, resolves relative paths against cwd and leaves absolute paths alone; rename no-ops for identical paths and falls back to copy+unlink on EXDEV.
+      ## Entry points
+      - packages/coding-agent/src/slash-commands/builtin-registry.ts:buildPlanArgumentCompletions
+      - packages/coding-agent/src/modes/interactive-mode.ts:handlePlanLoadCommand
+      - packages/coding-agent/src/plan-mode/state.ts:PlanModeLoadedFrom
+      - packages/coding-agent/src/plan-mode/approved-plan.ts:resolvePlanLikePath
+      ## Conflict notes
+      Keep the fork's `load` subcommand, saved-plan completions, `loadedFrom` field and draft naming; when upstream changes plan path handling, adopt its plumbing without dropping these seams or the ask-mode read-only guard.
+    upstream_behavior: "Upstream plan mode supports /plan, /plan run and /plan list but not loading saved plans into a draft or persisting their provenance."
+    invariants:
+      - "/plan load dispatch keeps the full trailing text as the iteration prompt and guards against plan mode, goal mode, and disabled plan setting."
+      - "Loaded drafts use `local://<saved-plan-stem>.md` and carry `loadedFrom` provenance across mode changes and session restore."
+      - "Saved-plan autocomplete for /plan run|load reads live listSavedPlans results."
+      - "resolvePlanLikePath handles local://, absolute and cwd-relative paths; approved-plan rename is a no-op for identical paths and falls back to copy+unlink on EXDEV."
+    entry_points:
+      - "packages/coding-agent/src/slash-commands/builtin-registry.ts:buildPlanArgumentCompletions"
+      - "packages/coding-agent/src/modes/interactive-mode.ts:handlePlanLoadCommand"
+      - "packages/coding-agent/src/plan-mode/state.ts:PlanModeLoadedFrom"
+      - "packages/coding-agent/src/plan-mode/approved-plan.ts:resolvePlanLikePath"
+    test_command: "bun test packages/coding-agent/test/plan-mode/"
 
   - name: "Plan storage project path fix"
     description: "Forward finalPlanFilePath in approve/save paths so plan.storage=project saves to .omp/plans/"
@@ -269,6 +699,35 @@ features:
       - "packages/coding-agent/src/plan-mode/approved-plan.ts"
       - "packages/coding-agent/src/plan-mode/resolve-handler.ts"
       - "packages/coding-agent/src/plan-mode/storage.ts"
+    implementation: |
+      ## Intent
+      Make `plan.storage=project` store the approved plan in `<cwd>/.omp/plans/` and make those project plans listable and runnable.
+      ## Upstream behavior changed
+      Upstream has no `plan.storage` setting and no `finalPlanFilePath` in approval details; it approves the session-local plan in place, with only an optional best-effort autosave copy to `.omp/plans/`.
+      ## Invariants
+      - `getFinalPlanPath("project")` resolves under `<cwd>/.omp/plans/`; `session` stays `local://<file>`.
+      - `finalPlanFilePath` flows from resolve/propose through `PlanApprovalDetails` to `handlePlanApproval` and `#approvePlan`.
+      - Approval moves the file via `renameApprovedPlanFile` (destination guard, EXDEV copy+unlink fallback) and reports the new path.
+      - Bare-name lookup in `resolveSavedPlan` stays project-first and errors when the name exists in both locations.
+      ## Entry points
+      - packages/coding-agent/src/plan-mode/storage.ts:getFinalPlanPath
+      - packages/coding-agent/src/plan-mode/resolve-handler.ts:createPlanApprovalResolveHandler
+      - packages/coding-agent/src/plan-mode/approved-plan.ts:renameApprovedPlanFile
+      ## Conflict notes
+      Keep the fork's `finalPlanFilePath` forwarding on all approval paths; upstream's session-only in-place approval must not drop project storage.
+    upstream_behavior: "Upstream has no plan.storage option and no finalPlanFilePath in approval details; approved plans stay at their session-local path except for optional autosave copies."
+    invariants:
+      - "project storage resolves to <cwd>/.omp/plans/<file>, session storage to local://<file>."
+      - "Forward finalPlanFilePath from resolve/propose through approval details to approve/save paths."
+      - "Move the approved plan file with destination-exists guard and EXDEV fallback, and report the saved path."
+      - "Resolve bare plan names project-first with an ambiguity error when both locations hold the name."
+    entry_points:
+      - "packages/coding-agent/src/plan-mode/storage.ts:getFinalPlanPath"
+      - "packages/coding-agent/src/plan-mode/resolve-handler.ts:createPlanApprovalResolveHandler"
+      - "packages/coding-agent/src/plan-mode/approved-plan.ts:renameApprovedPlanFile"
+      - "packages/coding-agent/src/modes/interactive-mode.ts:InteractiveMode.#approvePlan"
+      - "packages/coding-agent/src/modes/controllers/event-controller.ts:EventController.#handleToolExecutionEnd"
+    test_command: "bun test packages/coding-agent/test/plan-mode/storage.test.ts packages/coding-agent/test/plan-mode/approved-plan.test.ts packages/coding-agent/test/plan-mode/plan-run.test.ts"
 
   - name: "Provider onboarding wizard"
     coverage_exempt: "covered by the models-config schema/validation suites plus interactive smoke"
@@ -279,10 +738,57 @@ features:
       - path: "packages/tui/src/overlays/settings-defs.ts"
         upstream_removed_in: "7784896434"
         note: "fork settings definitions on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+    implementation: |
+      ## Intent
+      Provide an interactive /add-provider flow: validate a provider name, introspect `ProviderConfigSchema` into config fields, confirm, then write models.yml and refresh the registry.
+      ## Upstream behavior changed
+      Upstream has no `provider-onboarding-wizard.ts` component and no fork-style add-provider command; both files are fork-only additions.
+      ## Invariants
+      - `ProviderOnboardingWizard` keeps the name -> config -> confirm steps, name regex validation, and `WIZARD_EXCLUDED_KEYS` / curated compat field set.
+      - The wizard writes through `addProviderToModelsConfig`; the TUI command refreshes the model registry after a successful save and hides its overlay on cancel.
+      - Esc/matchesAppInterrupt cancels and resolving the overlay promise keeps the command from hanging; empty, undefined and false values are filtered from saved config.
+      ## Entry points
+      - packages/coding-agent/src/modes/components/provider-onboarding-wizard.ts:ProviderOnboardingWizard
+      - packages/coding-agent/src/slash-commands/commands/add-provider.ts:handleAddProviderCommand
+      - packages/coding-agent/src/config/models-config-writer.ts:addProviderToModelsConfig
+      ## Conflict notes
+      Keep the fork-only wizard and command when upstream touches slash-command registration; port upstream schema changes into `buildProviderFields` rather than dropping the component.
+    upstream_behavior: "Upstream ships neither the TUI provider-onboarding wizard nor the fork's add-provider command."
+    invariants:
+      - "Wizard keeps name validation, schema-driven config, and confirm steps before saving."
+      - "Saving uses addProviderToModelsConfig and refreshes the model registry; cancel hides the overlay."
+      - "Empty/false values and complex excluded keys stay filtered from the persisted provider config."
+    entry_points:
+      - "packages/coding-agent/src/modes/components/provider-onboarding-wizard.ts:ProviderOnboardingWizard"
+      - "packages/coding-agent/src/slash-commands/commands/add-provider.ts:handleAddProviderCommand"
+      - "packages/coding-agent/src/config/models-config-writer.ts:addProviderToModelsConfig"
 
   - name: "Install-binary custom command"
     owned_paths:
       - "packages/coding-agent/src/extensibility/custom-commands/bundled/install-binary/"
+    implementation: |
+      ## Intent
+      Fork ships a bundled `/install-binary` custom command that builds `packages/coding-agent/dist/owp` and promotes it onto PATH from inside the repo, with `build` and `promote` subcommands.
+      ## Upstream behavior changed
+      Upstream has no bundled install-binary slash command; binary installation is handled by the release/publish flow instead.
+      ## Invariants
+      - `InstallBinaryCommand` finds the repo by walking up from the API cwd to `.git` plus `packages/coding-agent`.
+      - `build` checks native-addon version sentinels, runs `build-binary.ts`, and only prints local/global version comparison without installing.
+      - Promotion copies `dist/owp` to a temp file and renames atomically (avoiding ETXTBSY), chmods 755, then verifies `--version`; `promote` skips the build.
+      - Target prefers an existing non-script `owp`/`omp` on PATH outside the repo, otherwise `~/.local/bin/owp`.
+      ## Entry points
+      - packages/coding-agent/src/extensibility/custom-commands/bundled/install-binary/index.ts:InstallBinaryCommand
+      - packages/coding-agent/src/extensibility/custom-commands/loader.ts:loadBundledCommands
+      ## Conflict notes
+      Keep the fork's bundled command directory when the custom-command loader changes upstream; do not drop it as an unknown bundled command.
+    upstream_behavior: "Upstream provides no bundled /install-binary custom command; installing the binary is a separate release concern."
+    invariants:
+      - "Repo root is discovered by walking up to .git and packages/coding-agent from the API cwd."
+      - "Promotion is an atomic temp-copy + rename + chmod 755 + --version verification, and never rebuilds for the promote subcommand."
+      - "PATH target selection skips in-repo and shebang-script owp/omp binaries, defaulting to ~/.local/bin/owp."
+    entry_points:
+      - "packages/coding-agent/src/extensibility/custom-commands/bundled/install-binary/index.ts:InstallBinaryCommand"
+      - "packages/coding-agent/src/extensibility/custom-commands/loader.ts:loadBundledCommands"
 
   - name: "@mariozechner/* loader aliases"
     protecting_tests:
@@ -292,15 +798,86 @@ features:
       - "packages/coding-agent/src/extensibility/custom-commands/loader.ts"
       - "packages/coding-agent/src/extensibility/extensions/loader.ts"
       - "packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts"
+    implementation: |
+      ## Intent
+      Let plugins published against historical @mariozechner and @earendil-works scopes load the fork's bundled host modules through one in-process module registry.
+      ## Upstream behavior changed
+      Upstream does not canonicalize those legacy peer-dependency scopes or relocate their subpaths, so such plugins fail to resolve host packages.
+      ## Invariants
+      - PI_SCOPE_ALIASES keeps oh-my-pi, mariozechner and earendil-works mapping to the canonical @oh-my-pi scope.
+      - PI_SUBPATH_REMAPS keeps `pi-ai/utils/oauth` -> `pi-ai/oauth` and `pi-ai/compat` -> `pi-ai` resolving.
+      - Virtual `omp-legacy-pi-bundled:` specifiers go through the synthetic onLoad, never a `file://` wrapper.
+      - The extension loader installs the shim before dynamically importing plugin modules.
+      ## Entry points
+      - packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:installLegacyPiSpecifierShim
+      - packages/coding-agent/src/extensibility/extensions/loader.ts:installLegacyPiSpecifierShim
+      - packages/coding-agent/src/extensibility/extensions/loader.ts:loadLegacyPiModule
+      ## Conflict notes
+      Keep the canonicalization and bundled virtual-module shim; take upstream loader refactors only if install-before-import still holds.
+    upstream_behavior: "Upstream has no legacy scope/subpath shim for plugins that declare @mariozechner or @earendil-works peer dependencies."
+    invariants:
+      - "all three historical scopes canonicalize to @oh-my-pi and resolve against bundled host modules"
+      - "relocated upstream subpaths keep their remaps"
+      - "bundled virtual specifiers are never rewritten as file:// URLs"
+      - "the extension shim is installed before plugin modules are imported"
+    entry_points:
+      - "packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:installLegacyPiSpecifierShim"
+      - "packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:PI_SCOPE_ALIASES"
+      - "packages/coding-agent/src/extensibility/extensions/loader.ts:installLegacyPiSpecifierShim"
+      - "packages/coding-agent/src/extensibility/extensions/loader.ts:loadLegacyPiModule"
+      - "packages/coding-agent/src/extensibility/custom-commands/loader.ts:loadCustomCommands"
+    test_command: "bun test test/pi-scope-aliases.test.ts"
 
   - name: "History reorganization tooling"
     description: "lifted into `forklift reorg` (npm @whiteblossom/forklift) — no paths owned in this repo"
     owned_paths: []
+    implementation: |
+      ## Intent
+      Keep topic-based history rebuilds available without shipping the retired in-repo skill and script; the capability was lifted into the external `forklift reorg` CLI.
+      ## Upstream behavior changed
+      Upstream has no such tooling; the fork's former `.omp/skills/reorganize-history/`, `.omp/commands/reorganize-fork.md` and `/reorganize-fork` command were deleted in the forklift cutover (45d420a076).
+      ## Invariants
+      - The retired reorg paths stay deleted; triage registrations in the registry and AGENT.md must not be read as restore requests.
+      - History rebuilds happen only through an explicit `forklift reorg`, never during a routine sync.
+      - The feature keeps no owned in-repo paths and remains documented as an external-CLI capability.
+      ## Entry points
+      - .omp/commands/forklift-rebuild.md:forklift reorg
+      ## Conflict notes
+      Keep the CLI wiring and deletion verdict; do not resurrect the legacy skill, script or slash command from pre-cutover history.
+    upstream_behavior: "Upstream ships no history-reorganization helper; the fork's original in-repo skill/script were removed when the capability moved to the forklift CLI."
+    invariants:
+      - "the retired .omp/skills/reorganize-history paths and .omp/commands/reorganize-fork.md stay deleted"
+      - "history rebuilds are operator-triggered via `forklift reorg`, not part of sync"
+      - "the registry feature owns no paths in this repo"
+    entry_points:
+      - ".omp/commands/forklift-rebuild.md:forklift reorg"
 
   - name: "Test filter scope fix"
     owned_paths:
       - "packages/coding-agent/test/utils/filter-user-extensions.ts"
     obsoleted_fixes: []
+    implementation: |
+      ## Intent
+      Keep extension-discovery tests isolated from host state by filtering only the roots discovery actually scans for user extensions.
+      ## Upstream behavior changed
+      Upstream filters three roots with a lexical helper; the fork narrows to the user agent extensions dir plus installed plugin node_modules and uses pathIsWithin.
+      ## Invariants
+      - filterUserExtensions/filterUserExtensionErrors drop paths under <agent dir>/extensions and getPluginsNodeModules().
+      - filterUserScoped(keepRoots) keeps only paths inside the supplied roots via pathIsWithin.
+      ## Entry points
+      - packages/coding-agent/test/utils/filter-user-extensions.ts:userScopedDirs
+      - packages/coding-agent/test/utils/filter-user-extensions.ts:filterUserExtensions
+      - packages/coding-agent/test/utils/filter-user-extensions.ts:filterUserScoped
+      ## Conflict notes
+      Keep the fork's two-root filtering helpers over upstream's three-root lexical version; this helper is test-only and must not change production discovery.
+    upstream_behavior: "Upstream's test helper filters three host roots with a lexical containment check instead of the fork's narrower two-root pathIsWithin filter."
+    invariants:
+      - "Only paths under getAgentDir()/extensions and getPluginsNodeModules() are treated as user-scoped for extension and error filtering."
+      - "filterUserScoped with keepRoots retains only paths reported inside those roots by pathIsWithin."
+    entry_points:
+      - "packages/coding-agent/test/utils/filter-user-extensions.ts:userScopedDirs"
+      - "packages/coding-agent/test/utils/filter-user-extensions.ts:filterUserExtensions"
+      - "packages/coding-agent/test/utils/filter-user-extensions.ts:filterUserExtensionErrors"
   - name: "Unified agent mode cycle (alt+k)"
     coverage_exempt: "keybinding wiring is asserted by the keybinding suites; no dedicated mode-cycle test"
     owned_paths:
@@ -326,6 +903,32 @@ features:
       - path: "packages/coding-agent/src/config/settings-schema.ts"
         upstream_removed_in: "6962d5cd2e"
         note: "Superseded upstream by the centralized settings registry (config/all-settings.ts + config/registry.ts); port the mode-cycle settings there at the next sync."
+    implementation: |
+      ## Intent
+      Give the pre-rebuild TUI one alt+k cycle through agent/ask/debug/plan so the mode state is reachable from the keyboard without four separate commands.
+      ## Upstream behavior changed
+      Upstream rebuilt the TUI as a reactive JSX surface, removed these app-keybindings/status-line files, and binds alt+k to session pinning instead of a mode cycle.
+      ## Invariants
+      - app.mode.cycle defaults to alt+k and dispatches InputController to InteractiveMode.cycleAgentMode.
+      - Cycle order stays ask -> debug -> plan -> agent, derived from the live snapshot so plan approvals and restores do not desync it.
+      - The active mode remains visible in the status-line mode segment.
+      ## Entry points
+      - packages/tui/src/app-keybindings.ts:KEYBINDINGS
+      - packages/coding-agent/src/modes/controllers/input-controller.ts:InputController
+      - packages/coding-agent/src/modes/interactive-mode.ts:cycleAgentMode
+      - packages/tui/src/status-line/segments.ts:modeSegment
+      ## Conflict notes
+      Keep the fork pre-rebuild keybinding and status-line files as acknowledged upstream deletions; do not take upstream alt+k session-pin binding. Port mode settings into the centralized registry.
+    upstream_behavior: "Upstream removed the pre-rebuild TUI keybinding and status-line files in its JSX rebuild and binds alt+k to session pinning rather than a unified agent mode cycle."
+    invariants:
+      - "app.mode.cycle keeps alt+k as its default key and routes through InputController to InteractiveMode.cycleAgentMode."
+      - "The cycle proceeds ask -> debug -> plan -> agent from the derived live mode snapshot, so plan approvals and session restores do not desync it."
+      - "The status-line mode segment keeps showing the active mode."
+    entry_points:
+      - "packages/tui/src/app-keybindings.ts:KEYBINDINGS"
+      - "packages/coding-agent/src/modes/controllers/input-controller.ts:InputController"
+      - "packages/coding-agent/src/modes/interactive-mode.ts:cycleAgentMode"
+      - "packages/tui/src/status-line/segments.ts:modeSegment"
 
   - name: "Session directory event + jiti loader + authHeader fix"
     owned_paths:
@@ -336,17 +939,91 @@ features:
 
     protecting_tests:
       - "test/sdk-session-directory-event.test.ts"
+    implementation: |
+      ## Intent
+      Let workspace extensions redirect where a CLI session stores its files, and keep the fork's no-broker credential and plan-yolo seams alive across the upstream rebuild.
+      ## Upstream behavior changed
+      Upstream fires no pre-session-creation extension event and routes auth through its shared broker resolver; this fork has no broker and binds a session directory from extensions before SessionManager exists.
+      ## Invariants
+      - `session_directory` fires once with {type,cwd} only when the host did not supply sessionManager (so SDK-loaded extensions never fire it); last non-empty sessionDir wins, empty results are ignored and handler errors are logged.
+      - ExtensionAPI declares the typed event/result; the loader binds prototype methods and eagerly imports bundled runtime packages so dynamically loaded extensions and legacy specifier aliases resolve.
+      - Auth-broker config stays a null/stub path with getAuthBrokerTokenFilePath() empty and discoverAuthStorage() reloading local SQLite; prewalk reinstalls the identical plan-yolo proposal handler after a failed finalize.
+      ## Entry points
+      - packages/coding-agent/src/sdk.ts:createAgentSessionScoped
+      - packages/coding-agent/src/extensibility/extensions/types.ts:SessionDirectoryResult
+      - packages/coding-agent/src/session/auth-broker-config.ts:discoverAuthStorage
+      - packages/coding-agent/src/session/prewalk.ts:PrewalkCoordinator
+      ## Conflict notes
+      Keep the fork's pre-SessionManager event loop and stubbed broker; upstream's broker discovery and session-manager construction belong to a different architecture, so port unrelated fixes without replacing these seams.
+    upstream_behavior: "Upstream has no session_directory extension event and resolves credentials through its shared auth-broker; its session directory is fixed before extensions contribute."
+    invariants:
+      - "The event is emitted once with {type: \"session_directory\", cwd} before SessionManager.create only when no host sessionManager is supplied; last non-empty sessionDir wins and the SDK path never fires it."
+      - "ExtensionAPI keeps the typed handler/result and the loader keeps bound API methods plus eager bundled-runtime imports for dynamic and legacy-specifier extensions."
+      - "Auth-broker config remains a null stub with an empty token path, discoverAuthStorage reloads the local SQLite store, and prewalk restores the same plan-yolo proposal handler after a failed finalize."
+    entry_points:
+      - "packages/coding-agent/src/sdk.ts:createAgentSessionScoped"
+      - "packages/coding-agent/src/extensibility/extensions/types.ts:SessionDirectoryResult"
+      - "packages/coding-agent/src/extensibility/extensions/loader.ts:ConcreteExtensionAPI"
+      - "packages/coding-agent/src/session/auth-broker-config.ts:discoverAuthStorage"
+      - "packages/coding-agent/src/session/prewalk.ts:PrewalkCoordinator"
+    test_command: "bun test test/sdk-session-directory-event.test.ts"
   - name: "Cache write token tracking + bin/owp switcher"
     coverage_exempt: "token accounting is asserted upstream in pi-ai usage suites; the fork switcher is a shell script checked by the release build"
     owned_paths:
       - "bin/owp"
       - "docs/cache-token-tracking.md"
       - "packages/ai/src/providers/openai-completions.ts"
+    implementation: |
+      ## Intent
+      Surface prompt-cache reads/writes in usage and stats for OpenAI-compatible/LiteLLM paths, and give the fork a stable launcher that selects source or built binary.
+      ## Upstream behavior changed
+      Upstream's `openai-completions.ts` parser now carries the cache accounting; the fork commit added `bin/owp` and the diagnostic doc, so the fork relies on upstream parsing rather than a competing patch.
+      ## Invariants
+      - `parseChunkUsage` keeps cache-read fallbacks (body fields, `prompt_tokens_details`, header) and cache-write fields (`cache_write_tokens`, DeepSeek/OpenRouter paths) without double-counting input.
+      - `bin/owp` execs `packages/coding-agent/src/cli.ts` via bun when `OWP_DEV=1`, otherwise the packaged `packages/coding-agent/dist/owp`.
+      - `docs/cache-token-tracking.md` stays the provider-by-provider contract (which APIs populate cache buckets and LiteLLM streaming requirements).
+      ## Entry points
+      - packages/ai/src/providers/openai-completions.ts:parseChunkUsage
+      - bin/owp:OWP_DEV
+      ## Conflict notes
+      Keep upstream usage-accounting changes and the fork's two-branch launcher; a sync must not replace `bin/owp` with the upstream `omp` entry or drop the diagnostic doc.
+    upstream_behavior: "Upstream ships its own CLI entry and usage accounting but no dev/built `bin/owp` switcher or fork cache-token diagnostic doc."
+    invariants:
+      - "OpenAI-compatible usage keeps cacheRead/cacheWrite buckets populated from provider fields and never counts cached tokens twice as input."
+      - "OWP_DEV=1 runs the source CLI with bun; any other value runs dist/owp."
+    entry_points:
+      - "packages/ai/src/providers/openai-completions.ts:parseChunkUsage"
+      - "bin/owp:OWP_DEV"
 
   - name: "Use jiti with virtualModules in custom command loader"
     coverage_exempt: "the jiti dependency was dropped in favour of legacy-pi-compat; liveness + the alias test cover the surviving path"
     owned_paths:
       - "packages/coding-agent/src/extensibility/custom-commands/loader.ts"
+    implementation: |
+      ## Intent
+      Originally let custom command modules import workspace packages from any launch directory or compiled binary via jiti virtualModules/aliases; jiti is now dropped and the loader survives with native Bun import plus the legacy-pi-compat alias shim.
+      ## Upstream behavior changed
+      Upstream loads command modules with native Bun import and relocated the alias graph/bunfs virtual modules into `legacy-pi-compat.ts`; no jiti seam remains.
+      ## Invariants
+      - `loadCommandModule` uses `import(commandPath)` and validates default-export factories (name, description, execute).
+      - One shared API (`cwd`, `exec`, `typebox`, `arktype`, `zod`, `pi`) is injected into every command.
+      - Bundled commands load first; user/project commands override bundled ones but never each other; discovery dedupes resolved paths.
+      ## Entry points
+      - packages/coding-agent/src/extensibility/custom-commands/loader.ts:loadCustomCommands
+      - packages/coding-agent/src/extensibility/custom-commands/loader.ts:discoverCustomCommands
+      - packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:installLegacyPiSpecifierShim
+      ## Conflict notes
+      Do not restore jiti/virtualModules on rebase; keep upstream's native-import loader with the fork's API injection and override precedence, and keep the alias shim installed by the extensions loader.
+    upstream_behavior: "Upstream uses native Bun import with no jiti dependency and keeps legacy pi specifier aliasing in legacy-pi-compat.ts."
+    invariants:
+      - "Command modules load via native import with default-export factory validation."
+      - "A single shared API object is injected into all loaded commands."
+      - "Bundled commands load first, user/project commands may override them but not each other."
+    entry_points:
+      - "packages/coding-agent/src/extensibility/custom-commands/loader.ts:loadCustomCommands"
+      - "packages/coding-agent/src/extensibility/custom-commands/loader.ts:discoverCustomCommands"
+      - "packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:installLegacyPiSpecifierShim"
+    test_command: "bun test packages/coding-agent/test/pi-scope-aliases.test.ts"
 
   - name: "Fix isBunBinary in compiled binary"
     coverage_exempt: "predicate relocated upstream to isCompiledBinary; verified by the compiled-binary release guard"
@@ -354,11 +1031,55 @@ features:
     owned_paths:
       - "packages/utils/src/env.ts"
     obsoleted_fixes: []
+    implementation: |
+      ## Intent
+      Original fork fix made compiled-binary detection true when Bun injected boolean `PI_COMPILED=true`; the old string comparison was always false and compiled builds took jiti's dev alias path.
+      ## Upstream behavior changed
+      The predicate now lives upstream as `isCompiledBinary()` in pi-utils, using PI_COMPILED plus `$bunfs`/`~BUN`/`%7EBUN` markers; the fork's old `config.ts:isBunBinary` patch is gone.
+      ## Invariants
+      - `isCompiledBinary()` returns true for PI_COMPILED (boolean or string) or a compiled `import.meta.url`, false otherwise.
+      - Do not restore `packages/coding-agent/src/config.ts:isBunBinary`; consumers call the pi-utils predicate.
+      ## Entry points
+      - packages/utils/src/env.ts:isCompiledBinary
+      - packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:USE_BUNDLED_PI_MODULES
+      ## Conflict notes
+      Take upstream's `isCompiledBinary()` implementation; on `config.ts:isBunBinary` conflicts drop the fork side because the fix converged upstream.
+    upstream_behavior: "Upstream already provides isCompiledBinary() in pi-utils; the fork's former config.ts isBunBinary Boolean-coercion patch is obsolete."
+    invariants:
+      - "Compiled-binary detection must treat PI_COMPILED and $bunfs, ~BUN or %7EBUN URLs as true."
+      - "No fork-local isBunBinary in config.ts; consumers use isCompiledBinary from pi-utils."
+    entry_points:
+      - "packages/utils/src/env.ts:isCompiledBinary"
+      - "packages/coding-agent/src/extensibility/plugins/legacy-pi-compat.ts:USE_BUNDLED_PI_MODULES"
   - name: "Build dist/owp as primary output"
     coverage_exempt: "build script driven by the packaging pipeline (ci:release:build-binaries, metaharness); upstream deleted the repo script tests in 6dd7ddf5fe and privatized resolveCrossBuild, which matches the fork"
     liveness_exempt: "Release build script spawned by the packaging pipeline, never imported"
     owned_paths:
       - "packages/coding-agent/scripts/build-binary.ts"
+    implementation: |
+      ## Intent
+      Emit both `dist/owp` and `dist/omp` from one compiled artifact so the fork's owp binary name and zro's `omp` PATH lookup both work after a release build.
+      ## Upstream behavior changed
+      Upstream's build script compiles to `dist/omp` only; the fork adds the post-compile copy and chmod of `dist/owp` (and rewrites `dist/omp` when the cross target names a different output).
+      ## Invariants
+      - After `compileCodingAgent`, `dist/owp` is written from `outputPath` and made executable with mode 0o755.
+      - `dist/omp` is also kept in sync with `outputPath` when they differ, so both names resolve to the same bytes.
+      - The copy happens inside `main`'s try/finally so `gen:stats:reset` still restores generated placeholders on failure.
+      ## Entry points
+      - packages/coding-agent/scripts/build-binary.ts:main
+      - packages/coding-agent/scripts/build-binary.ts:resolveCrossBuild
+      - packages/coding-agent/package.json:scripts.build
+      ## Conflict notes
+      Keep the fork's owp/omp dual-output block in post-compile hunks; take upstream changes to compile flags and cross targets as long as both names remain written.
+    upstream_behavior: "Upstream produces only dist/omp from the build script; the fork also produces an executable dist/owp."
+    invariants:
+      - "dist/owp is copied from the compiled output and chmod 0755."
+      - "dist/omp matches the compiled output when the cross target uses a different filename."
+      - "Generated placeholders are reset in finally even if the copy fails."
+    entry_points:
+      - "packages/coding-agent/scripts/build-binary.ts:main"
+      - "packages/coding-agent/scripts/build-binary.ts:resolveCrossBuild"
+      - "packages/coding-agent/package.json:scripts.build"
 
   - name: "Compiled-binary boot fixes (bytecode ESM + addon archive extraction)"
     coverage_exempt: "compile contract verified by the release pipeline (ci-release-build-binaries) and the boot smoke probe; upstream removed the script-level test in 6dd7ddf5fe so no fork-side test is retained"
@@ -375,6 +1096,27 @@ features:
         note: "this hash is the fork-side port itself (still an ancestor of main as of 2026-10-01); it is recorded here so upstream converging on the same fix does not raise a dropped-commit warning"
         description: "extract embedded native addon from tar.gz archive"
         upstream_obsoleted_in: "cc258b1757"
+    implementation: |
+      ## Intent
+      Keep compiled-binary boot working after upstream build/natives fixes: bundled dependencies retain ESM `import.meta.resolve`, and embedded native addons are extracted on startup.
+      ## Upstream behavior changed
+      Upstream compiles with `format:"esm", bytecode:true` (020ed9fdc1) and ships embedded-addon extraction (cc258b1757); the fork keeps `bytecode:false` because Bun 1.3.x bytecode drops the `child_process` default-import binding in @puppeteer/browsers, breaking web search and fresh browser launches.
+      ## Invariants
+      - `compileCodingAgent` retains `format:"esm"` so `import.meta.resolve` in bundled dependencies survives compilation.
+      - `bytecode:false` stays until an A/B proves `bytecode:true` keeps `owp search --provider=google-ai` and the browser fresh-launch path working; pin the release Bun version.
+      - `loader-state.js` extracts an embedded addon only on a compiled binary with matching platform tag/version and a missing or stale selected variant; filenames are validated and writes are atomic.
+      ## Entry points
+      - packages/coding-agent/scripts/compile-binary.ts:compileCodingAgent
+      - packages/natives/native/loader-state.js:maybeExtractEmbeddedAddon
+      ## Conflict notes
+      Keep the fork's `bytecode:false` and its rationale against upstream re-enabling bytecode; take upstream's addon extraction improvements (already converged on zstd frames).
+    upstream_behavior: "Upstream compiles bytecode-enabled ESM bundles and extracts embedded addons; the fork disables bytecode because Bun 1.3.x breaks a bundled child_process binding."
+    invariants:
+      - "compileCodingAgent keeps format:'esm' and bytecode:false with the Bun 1.3.x child_process rationale."
+      - "Embedded addon extraction is gated on compiled-binary detection, platform/version match, and selected variant; it validates filenames and writes atomically."
+    entry_points:
+      - "packages/coding-agent/scripts/compile-binary.ts:compileCodingAgent"
+      - "packages/natives/native/loader-state.js:maybeExtractEmbeddedAddon"
 
   - name: "Fix plan-mode approval UI + omp bin entry + ETXTBSY fix"
     coverage_exempt: "ETXTBSY half has no unit seam; the plan-approval half is covered by test/plan-mode"
@@ -383,6 +1125,34 @@ features:
       - "packages/coding-agent/src/extensibility/custom-commands/bundled/install-binary/index.ts"
       - "packages/coding-agent/src/modes/controllers/event-controller.ts"
       - "packages/coding-agent/test/tools/bash-interceptor.test.ts"
+    implementation: |
+      ## Intent
+      Preserve the `owp` bin alias plus the grouped plan-approval dispatch and ETXTBSY-safe binary promotion the launcher and install flows rely on.
+      ## Upstream behavior changed
+      Upstream's coding-agent package exposes only the `omp` bin; the fork adds `owp`, and its registered plan-approval/install paths diverge from upstream's versions.
+      ## Invariants
+      - package.json `bin` maps both `owp` and `omp` to src/cli.ts.
+      - Plan approval details from the `xd://propose` write dispatch and from `resolve` sourceResultDetails still reach handlePlanApproval.
+      - install-binary promotes through temp copy + chmod 755 + rename so replacing a running binary does not hit ETXTBSY, then verifies `--version`.
+      ## Entry points
+      - packages/coding-agent/package.json:bin
+      - packages/coding-agent/src/modes/controllers/event-controller.ts:#handleToolExecutionEnd
+      - packages/coding-agent/src/extensibility/custom-commands/bundled/install-binary/index.ts:InstallBinaryCommand
+      - packages/coding-agent/test/tools/bash-interceptor.test.ts:BashTool head/tail stripping
+      ## Conflict notes
+      Keep the fork's bin alias, approval dispatch, temp-rename promotion and test; dropping them loses the launcher/approval path.
+    upstream_behavior: "Upstream has no `owp` bin entry and does not carry the fork's plan-approval dispatch or temp-rename install-binary promotion."
+    invariants:
+      - "both `owp` and `omp` resolve to src/cli.ts in package.json"
+      - "plan approval payloads from propose dispatch or resolve results reach handlePlanApproval"
+      - "install-binary writes a temp file, chmods it and renames over the target before verifying --version"
+      - "bash interceptor head/tail stripping behavior stays tested"
+    entry_points:
+      - "packages/coding-agent/package.json:bin"
+      - "packages/coding-agent/src/modes/controllers/event-controller.ts:#handleToolExecutionEnd"
+      - "packages/coding-agent/src/extensibility/custom-commands/bundled/install-binary/index.ts:InstallBinaryCommand"
+      - "packages/coding-agent/test/tools/bash-interceptor.test.ts:BashTool head/tail stripping"
+    test_command: "bun test test/tools/bash-interceptor.test.ts"
 
   - name: "Google search provider + hashline recovery + mode fixes"
     coverage_exempt: "hashline moved to the native engine upstream; the fork residue is covered by the web-search suites"
@@ -394,6 +1164,32 @@ features:
       - "packages/coding-agent/src/web/search/index.ts"
       - "packages/coding-agent/src/web/search/providers/base.ts"
       - "packages/coding-agent/src/web/search/providers/google-selectors.json"
+    implementation: |
+      ## Intent
+      Keep the fork's Google AI-Mode search extraction with manual CAPTCHA handling, the pi-peon sound-pack extension, the owp-developer skill, and the fork's mode/search fixes on top of upstream's native edit engine.
+      ## Upstream behavior changed
+      Upstream nativized hashline editing and has no CAPTCHA behavior/timeout knobs or Google AI-Mode selector catalog in the generic web-search layer.
+      ## Invariants
+      - executeSearch reads providers.webSearchCaptchaBehavior and providers.webSearchCaptchaTimeout, defaults to wait/90s and clamps the timeout to 10..300 seconds.
+      - SearchParams keeps captchaBehavior, captchaTimeout and onUpdate so progress/countdown messages reach the tool stream, and explicit provider failures surface immediately instead of falling through.
+      - google-selectors.json keeps the `2025-05-aim` set for AI Mode (udm=50) answer and source extraction.
+      - The workspace-loaded pi-peon extension and owp-developer skill keep their config/install/picker wiring and debugging references.
+      ## Entry points
+      - packages/coding-agent/src/web/search/index.ts:executeSearch
+      - packages/coding-agent/src/web/search/providers/base.ts:SearchParams
+      - .omp/extensions/pi-peon/index.ts:piPeon
+      ## Conflict notes
+      Keep the fork's CAPTCHA settings, selector catalog and workspace assets; hashline is native upstream, so never restore the retired JS hashline pipeline.
+    upstream_behavior: "Upstream's generic web search has no CAPTCHA wait/error behavior or timeout setting and relies on its native hashline engine rather than the fork's retired JS pipeline."
+    invariants:
+      - "captcha behavior defaults to wait and timeout defaults to 90s, clamped to 10..300"
+      - "explicitly selected search providers fail immediately rather than falling through"
+      - "Google AI-Mode selector set 2025-05-aim remains available for answer/source extraction"
+      - "pi-peon extension and owp-developer skill remain workspace-loaded assets"
+    entry_points:
+      - "packages/coding-agent/src/web/search/index.ts:executeSearch"
+      - "packages/coding-agent/src/web/search/providers/base.ts:SearchParams"
+      - ".omp/extensions/pi-peon/index.ts:piPeon"
 
   - name: "Upstream-deleted module stubs"
     coverage_exempt: "stubs exist to keep upstream-removed imports resolvable; covered by typecheck, not behavior"
@@ -402,12 +1198,59 @@ features:
       - "packages/coding-agent/src/tools/approval.ts"
       - "packages/coding-agent/src/tools/output-schema-validator.ts"
       - "packages/utils/src/sanitize-text.ts"
+    implementation: |
+      ## Intent
+      Keep modules upstream deleted but still imported by fork features, so the pre-rebuild tree typechecks and its behavior stays reachable.
+      ## Upstream behavior changed
+      Upstream removed these paths in its reorganization; the fork keeps working copies rather than empty placeholders.
+      ## Invariants
+      - Approval resolution still normalizes allow/deny/prompt policies, capability tiers and remember-grants.
+      - Output validation still builds cached JSON-Schema validators for sections and incremental yields.
+      - sanitizeText/sanitizeTextDeep strip control and ANSI sequences without mutating their inputs.
+      ## Entry points
+      - packages/coding-agent/src/tools/approval.ts:resolveApprovalFromContext
+      - packages/coding-agent/src/tools/output-schema-validator.ts:buildOutputValidator
+      - packages/utils/src/sanitize-text.ts:sanitizeTextDeep
+      ## Conflict notes
+      Keep the fork copies when upstream deletes these paths; if upstream reintroduces them, port the fork behaviors before dropping the copies.
+    upstream_behavior: "Upstream deleted approval.ts, output-schema-validator.ts and sanitize-text.ts in its reorganized tree; the fork retains its own implementations."
+    invariants:
+      - "Approval policies, tier ordering and cached grants resolve as before for fork callers of approval.ts."
+      - "buildOutputValidator returns memoized JSON-Schema validators with section metadata, and sanitizeTextDeep copies only when a string changed."
+    entry_points:
+      - "packages/coding-agent/src/tools/approval.ts:resolveApprovalFromContext"
+      - "packages/coding-agent/src/tools/output-schema-validator.ts:buildOutputValidator"
+      - "packages/utils/src/sanitize-text.ts:sanitizeTextDeep"
 
   - name: "sync-upstream skill and script"
     description: "legacy skill dir retired; the harness now lives in npm @whiteblossom/forklift and renders into this repo"
     owned_paths:
       - ".forklift/registry.yaml"
       - ".omp/rules/owp-feature-registry.md"
+    implementation: |
+      ## Intent
+      Keep the fork sync harness wiring: the registry is the single source of truth for owned paths and the rule reminds agents to update it when shared files change.
+      ## Upstream behavior changed
+      Upstream has no forklift registry, feature rule, or fork-sync harness; the legacy skill directory was retired and the harness now lives in npm @whiteblossom/forklift.
+      ## Invariants
+      - Registry harness.sync_command stays forklift sync and the registry keeps every feature owned_paths record.
+      - The rule stays non-alwaysApply with the modes/tui/ai/sdk.ts globs so edits trigger the owned-symbol reminder.
+      - forklift render regenerates the rendered skill from the registry.
+      ## Entry points
+      - .forklift/registry.yaml:features
+      - .forklift/registry.yaml:harness.sync_command
+      - .omp/rules/owp-feature-registry.md:globs
+      ## Conflict notes
+      Keep the fork side of registry and rule hunks; upstream has no counterpart to merge. Never accept a hunk that deletes ownership records or the render reminder.
+    upstream_behavior: "Upstream has no forklift registry, feature rule, or fork-sync harness because those belong to npm @whiteblossom/forklift, which renders its instructions into this repo."
+    invariants:
+      - "harness.sync_command remains \"forklift sync\" and every feature keeps its owned_paths in the registry."
+      - "The rule stays non-alwaysApply with modes/tui/ai and sdk.ts globs so shared-file edits trigger the owned-symbol reminder."
+      - "forklift render regenerates the rendered sync skill from the registry rather than hand-edited copies."
+    entry_points:
+      - ".forklift/registry.yaml:features"
+      - ".forklift/registry.yaml:harness.sync_command"
+      - ".omp/rules/owp-feature-registry.md:globs"
 
   - name: "feature-checklist extension"
     description: "Loaded at runtime by the extension loader from the workspace .omp/extensions directory; never imported, so the import-liveness check cannot apply. The .generated.ts sibling is rewrite-owned by forklift render/install."
@@ -415,6 +1258,30 @@ features:
       - ".omp/extensions/feature-checklist.ts"
       - ".omp/extensions/owp-checklist.generated.ts"
     liveness_exempt: "runtime-loaded extension (workspace .omp/extensions), not an import target"
+    implementation: |
+      ## Intent
+      Give agents runtime compliance reminders so OWP symbol ownership, the fork-features table and the registry stay updated when shared files change.
+      ## Upstream behavior changed
+      Upstream has no OWP registry, fork-features table or workspace extension that audits commits against them.
+      ## Invariants
+      - The agent_end handler skips while messages are pending and emits non-triggering messages for: uncommitted shared-file edits without SKILL_DOC, recent src commits absent from the fork doc, and committed src files missing from registry features/divergences.
+      - SHARED_FILES, SRC_PATHS, UPSTREAM_RANGE, REGISTRY, SKILL_DOC and FORK_DOC_PATH come from owp-checklist.generated.ts, which forklift render/install rewrites from .forklift/registry.yaml.
+      - It is loaded by path from workspace .omp/extensions, never imported, so import-liveness checks do not apply.
+      ## Entry points
+      - .omp/extensions/feature-checklist.ts:default
+      - .omp/extensions/owp-checklist.generated.ts:SHARED_FILES
+      - .omp/extensions/owp-checklist.generated.ts:UPSTREAM_RANGE
+      ## Conflict notes
+      Keep the fork extension and regenerate its .generated.ts sibling from the registry; never hand-merge generated constants or invent a test/import for a runtime-loaded extension.
+    upstream_behavior: "Upstream has no OWP feature registry, fork-features table or compliance-reminder workspace extension."
+    invariants:
+      - "The agent_end handler fires only when no messages are pending and posts non-triggering reminders for shared-file edits, unlisted src commits and unregistered committed src files."
+      - "All audit constants come from the forklift-rewritten owp-checklist.generated.ts, never from hand-maintained duplicates."
+      - "The extension stays runtime-loaded from workspace .omp/extensions and is exempt from import-liveness checks."
+    entry_points:
+      - ".omp/extensions/feature-checklist.ts:default"
+      - ".omp/extensions/owp-checklist.generated.ts:SHARED_FILES"
+      - ".omp/extensions/owp-checklist.generated.ts:UPSTREAM_RANGE"
 
   - name: "Restore-hint sentinel path in pi-utils"
     coverage_exempt: "path accessor, not behavior - the session-presence extension owns the hint decision it gates"
@@ -422,16 +1289,82 @@ features:
     owned_paths:
       - "packages/utils/src/dirs.ts"
     liveness_exempt: "upstream-owned package tree; the fork's only addition is this path accessor consumed by its own extension"
+    implementation: |
+      ## Intent
+      Provide the shared path accessor for the `/restore-sessions` snooze sentinel that gates the session-presence startup hint.
+      ## Upstream behavior changed
+      Upstream `dirs.ts` has no restore-hint accessor; the fork adds `getRestoreHintSnoozeFile()` beside the other OWP path helpers, while the extension resolves the same path inline because installed binaries may bundle older pi-utils.
+      ## Invariants
+      - Accessor resolves `state/restore-hint-snooze` under the XDG state dir (default `~/.omp/state/restore-hint-snooze`).
+      - A sentinel newer than 10 minutes silences the startup hint (at least two dead sessions); the extension, not pi-utils, owns the hint decision.
+      ## Entry points
+      - packages/utils/src/dirs.ts:getRestoreHintSnoozeFile
+      - .omp/extensions/session-presence/index.ts:restoreHintSnoozeFile
+      ## Conflict notes
+      Keep the fork accessor in `dirs.ts`; if upstream changes path resolution, port it but preserve the sentinel filename and XDG `state` category.
+    upstream_behavior: "Upstream pi-utils exposes no restore-hint sentinel path and has no session-presence hint gating."
+    invariants:
+      - "Sentinel path is state/restore-hint-snooze under the XDG state root (~/.omp/state by default)."
+      - "A recent sentinel mtime suppresses the startup hint; the extension decides when to fire the hint."
+    entry_points:
+      - "packages/utils/src/dirs.ts:getRestoreHintSnoozeFile"
+      - ".omp/extensions/session-presence/index.ts:restoreHintSnoozeFile"
 
   - name: "Cast node Blob to Web Blob for tsgo"
     coverage_exempt: "upstream renamed streams.ts→stream.ts and the seam now takes BunFile, so the cast is obsolete"
     description: "streams.ts was renamed upstream to stream.ts; the writethrough seam now takes BunFile so the cast is moot"
     owned_paths:
       - "packages/utils/src/stream.ts"
+    implementation: |
+      ## Intent
+      Was a type-only workaround making `ChildProcess.blob()` typecheck under tsgo where Node's Blob type diverged from the Web Blob expected by the stream seam.
+      ## Upstream behavior changed
+      Upstream renamed `streams.ts` to `stream.ts`, changed the writethrough seam to take `BunFile`, and `ChildProcess.blob()` now builds a Web Blob from bytes, so the cast is obsolete.
+      ## Invariants
+      - `ChildProcess.blob()` returns a Web `Blob` from `#readOutputBytes(true)` and awaits clean exit unless nothrow.
+      - Stream utilities live in `packages/utils/src/stream.ts`, not `streams.ts`.
+      - Do not reintroduce an `as unknown as Promise<Blob>` cast or a Blob-taking writethrough seam; keep the ConcatSink memory-retention work.
+      ## Entry points
+      - packages/utils/src/ptree.ts:ChildProcess.blob
+      - packages/utils/src/stream.ts:ConcatSink
+      ## Conflict notes
+      Take upstream's `stream.ts` naming and BunFile seam; drop the fork's cast if a rebase resurfaces it, but keep the fork's buffer-retention changes.
+    upstream_behavior: "Upstream renamed streams.ts to stream.ts and made the writethrough seam take BunFile, removing the need for a node-to-Web Blob cast."
+    invariants:
+      - "ChildProcess.blob() returns a Web Blob built from bytes and honors the nothrow/clean-exit contract."
+      - "Stream utilities stay in packages/utils/src/stream.ts."
+      - "No node Blob cast or Blob-taking writethrough seam is reintroduced; ConcatSink buffer retention stays fixed."
+    entry_points:
+      - "packages/utils/src/ptree.ts:ChildProcess.blob"
+      - "packages/utils/src/stream.ts:ConcatSink"
 
   - name: "mise.toml + native rebuild docs"
     owned_paths:
       - "mise.toml"
+    implementation: |
+      ## Intent
+      Pin the toolchain used for native rebuilds so a sync cannot silently break the addon build on a wrong Bun or Rust version.
+      ## Upstream behavior changed
+      Upstream ships no `mise.toml`; the fork adds it and documents `mise install` plus `mise exec -- bun --cwd=packages/natives run build` after a pin bump.
+      ## Invariants
+      - Keep the bun, rust, zig, bazelisk, cmake and difftastic pins aligned with upstream's toolchain files.
+      - Keep `OWP_DEV=1` and the `bin` and `packages/coding-agent/dist` PATH additions.
+      - Rebuild the native addon after a bump; its version stamp is checked by the loader.
+      ## Entry points
+      - mise.toml:tools
+      - mise.toml:env
+      - docs/maintaining-owp-fork.md:Toolchain
+      ## Conflict notes
+      Upstream has no mise.toml, so keep the fork file and its pins on any conflict.
+    upstream_behavior: "Upstream carries no mise.toml and pins its toolchain in other files; the fork adds this file and documents the post-bump native rebuild."
+    invariants:
+      - "Keep the pinned bun 1.4.3, rust nightly-2026-10-06, zig 0.14.0, bazelisk 1.25.0, cmake 4.4.2 and difftastic versions."
+      - "Keep OWP_DEV=1 and bin plus packages/coding-agent/dist on PATH."
+      - "Rebuild the native addon on a version bump so its release stamp matches the package version."
+    entry_points:
+      - "mise.toml:tools"
+      - "mise.toml:env"
+      - "docs/maintaining-owp-fork.md:Toolchain"
 
   - name: "Bazel build config (hermetic PATH, crate annotations)"
     owned_paths:
@@ -439,11 +1372,58 @@ features:
       - "MODULE.bazel"
       - "MODULE.bazel.lock"
     coverage_exempt: "build configuration - exercised by the Bazel build, not by a unit test"
+    implementation: |
+      ## Intent
+      Let native-addon Bazel builds find cmake/make from the host PATH (mise, nix, homebrew, system packages) instead of hardcoded system directories.
+      ## Upstream behavior changed
+      Upstream hardcodes PATH in the `opusic-sys` and `blake3` crate annotations and has no `build --action_env=PATH`; the fork adds that flag and removes those two PATH overrides.
+      ## Invariants
+      - `.bazelrc` keeps `build --incompatible_strict_action_env` together with `build --action_env=PATH`.
+      - `MODULE.bazel` does not set a hardcoded `PATH` for `opusic-sys` or a `build_script_env` PATH for `blake3`; both inherit the action env.
+      - Other annotations that still need explicit PATH (for example tree-sitter and the arm64 ring annotation) keep their entries.
+      ## Entry points
+      - .bazelrc:build --action_env=PATH
+      - MODULE.bazel:crate.annotation(opusic-sys)
+      - MODULE.bazel:crate.annotation(blake3)
+      ## Conflict notes
+      Keep the fork's `--action_env=PATH` and removed PATH overrides over upstream's hardcoded annotations; retain upstream changes to unrelated cargo-bazel and rust settings.
+    upstream_behavior: "Upstream relies on hardcoded PATH values in crate annotations rather than forwarding the host PATH through Bazel's action env."
+    invariants:
+      - "Both strict action env and --action_env=PATH remain enabled in .bazelrc."
+      - "opusic-sys and blake3 annotations do not override PATH."
+      - "Crate annotations that intentionally carry their own PATH stay untouched."
+    entry_points:
+      - ".bazelrc:build --action_env=PATH"
+      - "MODULE.bazel:crate.annotation(opusic-sys)"
+      - "MODULE.bazel:crate.annotation(blake3)"
 
   - name: "Add .gitnexus, .claude/, CLAUDE.md to .gitignore"
     owned_paths:
       - ".gitignore"
     coverage_exempt: ".gitignore only - no runtime behavior to guard"
+    implementation: |
+      ## Intent
+      Keep fork-local agent tooling and build output out of git status: skill-install targets (`.claude/`, `.agents/`), `skills-lock.json`, forklift-generated files, and fork-specific binaries/Bazel output.
+      ## Upstream behavior changed
+      Upstream's `.gitignore` has none of these fork-local entries, and upstream moved its workspace from `.claude/` to `.omp/`, where the fork still uses `.claude/` as a skill-install target.
+      ## Invariants
+      - `.claude/`, `.agents/`, `skills-lock.json`, and `.omp/extensions/owp-checklist.generated.ts` stay ignored as locally installed or regenerated artifacts.
+      - `packages/coding-agent/binaries/` and `/bazel-oh-wiblo-pi` stay ignored alongside upstream's dist and bazel entries.
+      ## Entry points
+      - .gitignore:.claude/
+      - .gitignore:.agents/
+      - .gitignore:skills-lock.json
+      - .gitignore:.omp/extensions/owp-checklist.generated.ts
+      ## Conflict notes
+      Merge upstream `.gitignore` edits rather than taking them wholesale; retain the fork's ignore lines, especially `.claude/` against upstream's move to `.omp/`.
+    upstream_behavior: "Upstream .gitignore does not ignore the fork's skill-install targets, generated checklist, binaries directory, or fork-named Bazel output."
+    invariants:
+      - "Skill-install outputs .claude/, .agents/, and skills-lock.json remain untracked."
+      - ".omp/extensions/owp-checklist.generated.ts, packages/coding-agent/binaries/, and /bazel-oh-wiblo-pi remain ignored."
+    entry_points:
+      - ".gitignore:.claude/"
+      - ".gitignore:.agents/"
+      - ".gitignore:skills-lock.json"
 
   - name: "Deduplicate slash command autocomplete"
     protecting_tests:
@@ -451,6 +1431,29 @@ features:
       - "test/interactive-mode-prompt-template-autocomplete.test.ts"
     owned_paths:
       - "packages/coding-agent/src/modes/interactive-mode.ts"
+    implementation: |
+      ## Intent
+      Surface discovered prompt templates in slash autocomplete without duplicating command names or aliases already owned by builtin, hook, custom, skill or file commands.
+      ## Upstream behavior changed
+      Upstream's surfaced prompt templates collided with builtin commands and aliases, producing duplicate picker entries such as `/exit` and `/models`.
+      ## Invariants
+      - #rebuildSlashCommandAutocomplete collects reserved names and aliases from pending and file commands before adding templates.
+      - The provider still receives builtin, hook, custom, skill, file and prompt-template commands in the existing order.
+      - File-command argument hints remain normalized for the picker.
+      ## Entry points
+      - packages/coding-agent/src/modes/interactive-mode.ts:InteractiveMode.#rebuildSlashCommandAutocomplete
+      - packages/coding-agent/src/modes/interactive-mode.ts:InteractiveMode.#buildPendingSlashCommands
+      ## Conflict notes
+      Keep the fork's reserved-name filter; take upstream autocomplete refactors only while the dedup assertions still hold.
+    upstream_behavior: "Upstream's prompt-template autocomplete emitted colliding entries and did not reserve builtin aliases."
+    invariants:
+      - "prompt templates whose name matches a command or alias are filtered out"
+      - "all command sources keep their existing precedence in the autocomplete provider"
+      - "file-command argument hints stay normalized"
+    entry_points:
+      - "packages/coding-agent/src/modes/interactive-mode.ts:InteractiveMode.#rebuildSlashCommandAutocomplete"
+      - "packages/coding-agent/src/modes/interactive-mode.ts:InteractiveMode.#buildPendingSlashCommands"
+    test_command: "bun test test/available-commands.test.ts test/interactive-mode-prompt-template-autocomplete.test.ts"
 
   - name: "Add serpapi, gemini, codex to settings-defs"
     coverage_exempt: "settings option rows are asserted by the settings-list suites"
@@ -460,11 +1463,53 @@ features:
       - path: "packages/tui/src/overlays/settings-defs.ts"
         upstream_removed_in: "7784896434"
         note: "fork settings definitions on the pre-rebuild TUI. upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild files; the fork has not adopted that rebuild, so this file stays with the fork's own features on top. Acknowledged port, not a live divergence."
+    implementation: |
+      ## Intent
+      Make the serpapi, gemini and codex web-search engines selectable in the Settings -> Providers UI instead of being only config-loadable.
+      ## Upstream behavior changed
+      Upstream rebuilt packages/tui as a reactive pi-tui and deleted this pre-rebuild settings-defs.ts; its options are now derived at runtime from the centralized settings registry/schema.
+      ## Invariants
+      - The Providers tab still offers serpapi, gemini and codex engine choices through the current schema/runtime-derived option path.
+      - getAllSettingDefs keeps deriving string submenus from schema metadata; the deleted static `_OPTION_PROVIDERS` rows are not reintroduced.
+      - The file stays an acknowledged port on the fork's pre-rebuild TUI alongside its settings-scope/revert additions.
+      ## Entry points
+      - packages/tui/src/overlays/settings-defs.ts:getAllSettingDefs
+      ## Conflict notes
+      Keep the three engine choices; when upstream's rebuilt TUI conflicts, port the choices into its settings registry rather than restoring the deleted static list.
+    upstream_behavior: "Upstream deleted the pre-rebuild settings-defs.ts and derives provider options from the centralized registry, so the fork's old static option list has no upstream counterpart."
+    invariants:
+      - "serpapi, gemini and codex remain selectable web-search engines in the Providers settings tab"
+      - "option derivation stays schema/runtime-driven rather than restoring a static provider list"
+      - "settings-defs.ts remains registered as an acknowledged pre-rebuild TUI port"
+    entry_points:
+      - "packages/tui/src/overlays/settings-defs.ts:getAllSettingDefs"
 
   - name: "Add /refresh-models slash command"
     coverage_exempt: "no dedicated test; the command's dependencies are covered by the model-registry suites"
     owned_paths:
       - "packages/coding-agent/src/slash-commands/builtin-registry.ts"
+    implementation: |
+      ## Intent
+      Give users a TUI command to force re-fetch model discovery for all providers or one named provider.
+      ## Upstream behavior changed
+      Upstream has no /refresh-models command; the fork's original command was lost and restored against the current runtime contract.
+      ## Invariants
+      - /refresh-models [provider] validates the name against getDiscoverableProviders and calls refreshProvider(provider, "online").
+      - With no argument it calls registry.refresh("online") and prints a per-provider model count/status summary.
+      ## Entry points
+      - packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY
+      - packages/coding-agent/src/slash-commands/builtin-registry.ts:executeBuiltinSlashCommand
+      - packages/coding-agent/src/config/model-registry.ts:refreshProvider
+      ## Conflict notes
+      Keep the fork command spec with runtime.session/runtime.output and commandConsumed; port upstream changes to the surrounding registry array.
+    upstream_behavior: "Upstream does not define a /refresh-models command, so the fork's builtin-registry spec is its only source."
+    invariants:
+      - "An unknown provider argument is reported with available providers and no refresh is attempted."
+      - "A successful refresh is online, awaited and reported back through runtime.output before the command is consumed."
+    entry_points:
+      - "packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY"
+      - "packages/coding-agent/src/slash-commands/builtin-registry.ts:executeBuiltinSlashCommand"
+      - "packages/coding-agent/src/config/model-registry.ts:refreshProvider"
 
   - name: "MiMo-Code edit mode"
     description: "Fork-only edit mode (exact-match replacer chain ported from MiMo-Code), running as a JS branch inside the upstream-native edit tool; mimo-model auto-selection in resolveEditMode"
@@ -482,10 +1527,64 @@ features:
       - "test/edit-tool-details.test.ts"
       - "test/edit-blackbox.test.ts"
       - "test/read-edit-seen-lines.test.ts"
+    implementation: |
+      ## Intent
+      Port MiMo-Code exact-match replacer chain as a JS edit mode inside the upstream-native edit tool, with automatic selection for MiMo models.
+      ## Upstream behavior changed
+      Upstream edit tool has no mimo mode; its mode set is replace/patch/hashline/apply_patch/sloppy and the pre-rebuild TUI edit renderer was deleted in the JSX rebuild.
+      ## Invariants
+      - resolveEditMode returns mimo for mimo-class models when edit.mode is hashline, unless PI_EDIT_VARIANT pins the mode or PI_STRICT_EDIT_MODE is set.
+      - mimoReplace tries an exact match first and uses normalized replacers only to build a closest-match hint.
+      - The TUI renderer recognizes the mimo EditMode variant.
+      ## Entry points
+      - packages/coding-agent/src/edit/modes/mimo.ts:mimoReplace
+      - packages/coding-agent/src/utils/edit-mode.ts:resolveEditMode
+      - packages/coding-agent/src/edit/index.ts:EditTool
+      - packages/tui/src/tools/edit.ts:EditMode
+      ## Conflict notes
+      Keep the fork mimo branch and model auto-selection; merge upstream native edit changes around it. The pre-rebuild TUI edit file is an acknowledged port, so do not accept its deletion.
+    upstream_behavior: "Upstream has no mimo edit mode or MiMo model auto-selection and deleted the pre-rebuild TUI edit renderer in its JSX rebuild."
+    invariants:
+      - "resolveEditMode selects \"mimo\" for mimo-class models when edit.mode is hashline, unless PI_EDIT_VARIANT pins the mode or PI_STRICT_EDIT_MODE is set."
+      - "mimoReplace requires an exact match first and only uses the replacer chain to produce a closest-match hint on failure."
+      - "The TUI edit renderer accepts \"mimo\" as an EditMode and the native edit tool keeps the JS branch."
+    entry_points:
+      - "packages/coding-agent/src/edit/modes/mimo.ts:mimoReplace"
+      - "packages/coding-agent/src/utils/edit-mode.ts:resolveEditMode"
+      - "packages/coding-agent/src/edit/index.ts:EditTool"
+      - "packages/tui/src/tools/edit.ts:EditMode"
+    test_command: "bun test test/edit-mode.test.ts"
 
   - name: "Archive skill-group-toggle openspec spec"
     owned_paths:
       - "openspec/specs/skill-group-toggle/spec.md"
+    implementation: |
+      ## Intent
+      Preserve the archived requirements that specified the fork's skill-grouping UI as historical evidence for why live grouping behavior exists.
+      ## Upstream behavior changed
+      Upstream carries no such openspec archive and rebuilt the TUI surface; the fork keeps this spec as documentation while the behavior lives in the older TUI/capability modules.
+      ## Invariants
+      - Grouping falls back repo -> author -> directory per skill, with tag as a fourth axis; synthetic skill-repo/author/dir/tag keys in disabledExtensions disable matching skills unless an individual skill:<name> entry overrides.
+      - Dashboard group headers show counts and mixed state and toggle synchronously before disk reload; `tag:<value>` search tokens AND together with fuzzy text; ungrouped skills and non-skill extensions stay flat and unaffected.
+      - Installers stamp repo/author/tags into SKILL.md frontmatter only when absent; the archived file is a record, not live enforcement.
+      ## Entry points
+      - openspec/specs/skill-group-toggle/spec.md:Requirement: Skills are grouped by metadata.repo as primary axis
+      - openspec/specs/skill-group-toggle/spec.md:Requirement: Individual skill toggle overrides group disabled state
+      - packages/coding-agent/src/modes/components/extensions/state-manager.ts:isSkillDisabledByGroup
+      - packages/tui/src/overlays/extensions/extension-dashboard.ts:toggleSkillGroup
+      ## Conflict notes
+      Keep the archived spec on the fork side if upstream removes it; do not treat its scenarios as a live test target and do not overwrite the live grouping code with spec text.
+    upstream_behavior: "Upstream has no archived skill-group-toggle spec and rebuilt the TUI that the requirements describe."
+    invariants:
+      - "Spec requirements stay as documentation for repo -> author -> dir fallback, tag axis, synthetic disable keys and individual-skill overrides."
+      - "Live grouping behavior remains in isSkillDisabledByGroup, toggleSkillGroup and the dashboard grouping-axis cycle rather than in the archived file."
+      - "Group headers toggle synchronously with mixed-state rendering; ungrouped skills and non-skill extensions are unaffected by group toggles."
+    entry_points:
+      - "openspec/specs/skill-group-toggle/spec.md:Requirement: Skills are grouped by metadata.repo as primary axis"
+      - "openspec/specs/skill-group-toggle/spec.md:Requirement: Individual skill toggle overrides group disabled state"
+      - "packages/coding-agent/src/modes/components/extensions/state-manager.ts:isSkillDisabledByGroup"
+      - "packages/tui/src/overlays/extensions/extension-dashboard.ts:toggleSkillGroup"
+      - "packages/tui/src/overlays/extensions/extension-list.ts:cycleGroupingAxis"
 
   - name: "Rediscover skills on /new after ECC toggles"
     description: "newSession() re-runs discovery through the existing refresh seam, gated on skills.rediscoverOnNewSession"
@@ -500,6 +1599,30 @@ features:
         note: "Superseded upstream by the centralized settings registry (config/all-settings.ts + config/registry.ts); port skills.rediscoverOnNewSession there at the next sync."
     protecting_tests:
       - "test/session/skill-rediscovery-new-session.test.ts"
+    implementation: |
+      ## Intent
+      Re-run skill discovery on `/new` so mid-session ECC/toggle changes to `disabledExtensions` take effect in the new session's prompt.
+      ## Upstream behavior changed
+      Upstream rebuilds from cached discovery; the fork adds `skills.rediscoverOnNewSession` (default true), a discovery-key comparison on `/new`, and threads `disabledExtensions` into `discoverSkills`.
+      ## Invariants
+      - Gate is the setting plus a changed sorted `disabledExtensions` key; unchanged key resets capability cache and rebuilds the base prompt without a disk scan.
+      - `refreshSkills()` updates the key and delegates to SessionTools, which gates the disk load on `skillsReloadable`.
+      - `settings-schema.ts` was removed upstream for the centralized settings registry; port this setting there at the next sync rather than restoring the file.
+      ## Entry points
+      - packages/coding-agent/src/session/agent-session.ts:refreshSkills
+      - packages/coding-agent/src/sdk.ts:discoverSkills
+      - packages/coding-agent/src/config/settings-schema.ts:skills.rediscoverOnNewSession
+      ## Conflict notes
+      Keep the `/new` gate and `disabledExtensions` threading; when `settings-schema.ts` is gone upstream, migrate the setting into `config/all-settings.ts` + `config/registry.ts`.
+    upstream_behavior: "Upstream starts new sessions from cached discovery and has no toggle-gated skill re-scan on /new."
+    invariants:
+      - "Re-scan happens only when skills.rediscoverOnNewSession is true and the sorted disabledExtensions key changed."
+      - "Unchanged-key and disabled branches both reset the capability cache and rebuild the same system prompt."
+    entry_points:
+      - "packages/coding-agent/src/session/agent-session.ts:refreshSkills"
+      - "packages/coding-agent/src/sdk.ts:discoverSkills"
+      - "packages/coding-agent/src/config/settings-schema.ts:skills.rediscoverOnNewSession"
+    test_command: "bun test packages/coding-agent/test/session/skill-rediscovery-new-session.test.ts"
 
   - name: "Native bridge for code summaries (crates/pi-natives)"
     description: "N-API bridge exposing pi-ast's code-summary and parse-status seams to TS (packages/coding-agent/src/tools/read-summary.ts, packages/coding-agent/src/edit/auto-repair.ts). Content tracks upstream's crates/natives/src/summary.rs verbatim apart from the fork's crate naming (pi_ast vs omp_ast)."
@@ -510,6 +1633,32 @@ features:
       - path: "crates/pi-natives/src/summary.rs"
         upstream_removed_in: "35d76ddd82"
         note: "Upstream renamed the crates to omp-* and folded walker/watch into omp-xfs (35d76ddd82), moving this file to crates/natives/src/summary.rs (R091, same code). The fork keeps it under the pre-rename pi-* layout; the rename itself spans 107 files (all crate deps, build scripts, CI) and is deliberately deferred, so the port is kept rather than adopting the rename wholesale. Content was re-synced from upstream's version on 2026-11-26 with only the pi_ast::/omp_ast:: tokens differing; the macOS zlob/zig workaround attributed to this file earlier was a mislabel and lives in Cargo.toml plus packages/natives/scripts/build-native.ts (c84d4d558e)."
+    implementation: |
+      ## Intent
+      Expose pi-ast structural summaries and parse status to TypeScript via n-API so read-summary renders compact file outlines and edit auto-repair checks parse regressions cheaply.
+      ## Upstream behavior changed
+      Upstream renamed crates to omp-* and moved the file to `crates/natives/src/summary.rs` (35d76ddd82); the fork keeps the pi-* layout and re-synced content with only crate-token differences.
+      ## Invariants
+      - Keep exports `parse_code_status`, `summarize_code`, `summarize_code_async` with unchanged option/result shapes (1-based inclusive segments, parsed flag, canonical language).
+      - `summarize_code_async` runs the parse on libuv's thread pool; the sync variant blocks the calling thread.
+      - Calls stay on `pi_ast::summary` (not `omp_ast::`) until the deferred 107-file crate rename is adopted.
+      - TS consumers `read-summary.ts:trySummarize` and `edit/auto-repair.ts` keep using `@oh-my-pi/pi-natives`.
+      ## Entry points
+      - crates/pi-natives/src/summary.rs:parse_code_status
+      - crates/pi-natives/src/summary.rs:summarize_code_async
+      - packages/coding-agent/src/tools/read-summary.ts:trySummarize
+      ## Conflict notes
+      Keep upstream's summary.rs body verbatim except `pi_ast` vs `omp_ast` tokens; do not adopt the omp-* rename piecemeal, and keep the macOS zlob/zig workaround in Cargo.toml/build-native.ts rather than here.
+    upstream_behavior: "Upstream moved this bridge to crates/natives/src/summary.rs under renamed omp-* crates; the fork retains the pre-rename pi-natives path and crate tokens."
+    invariants:
+      - "n-API exports parse_code_status, summarize_code and summarize_code_async keep their option/result shapes."
+      - "summarize_code_async does the parse off-thread; summarize_code is synchronous."
+      - "Content matches upstream modulo pi_ast vs omp_ast tokens, and the TS consumers in read-summary.ts and edit/auto-repair.ts keep resolving."
+    entry_points:
+      - "crates/pi-natives/src/summary.rs:parse_code_status"
+      - "crates/pi-natives/src/summary.rs:summarize_code_async"
+      - "packages/coding-agent/src/tools/read-summary.ts:trySummarize"
+    test_command: "cargo check -p pi-natives"
 
   - name: "OWP workspace and plans"
     owned_paths:
@@ -521,6 +1670,33 @@ features:
       - path: ".omp/rules/"
         upstream_removed_in: "eb1a46baf5"
         note: "Fork keeps its own .omp/rules/ (sticky RULES.md); upstream dropped its copy. Path stays fork-owned."
+    implementation: |
+      ## Intent
+      Keep the fork's project-local agent workspace: extension code, saved plans, sticky rules and the project plan-storage setting the other features depend on.
+      ## Upstream behavior changed
+      Upstream `.omp/` carries commands, skills and tools but no extensions, plans, rules or settings.json; upstream deleted `.omp/rules/` while the fork keeps it.
+      ## Invariants
+      - `.omp/settings.json` keeps `plan.storage: project`.
+      - `.omp/rules/owp-feature-registry.md` survives upstream's deletion of `.omp/rules/`.
+      - Fork extensions and `.omp/plans/` content stay fork-owned.
+      ## Entry points
+      - .omp/settings.json:plan.storage
+      - .omp/rules/owp-feature-registry.md:description
+      - .omp/extensions/plan-author/index.ts:default
+      - .omp/extensions/plan-report/plan-report.ts:processPlanCompletion
+      ## Conflict notes
+      Keep the fork's `.omp/` workspace on deletion hunks; do not let upstream's `.omp/` tree replace these owned paths.
+    upstream_behavior: "Upstream's .omp/ tree has no fork extensions, saved plans, rules or settings.json and dropped .omp/rules/ entirely."
+    invariants:
+      - "Project settings keep plan.storage set to project."
+      - "The sticky .omp/rules/owp-feature-registry.md rule survives upstream deletion of that directory."
+      - "Fork extensions and saved plans remain under .omp/extensions/ and .omp/plans/."
+    entry_points:
+      - ".omp/settings.json:plan.storage"
+      - ".omp/rules/owp-feature-registry.md:description"
+      - ".omp/extensions/plan-author/index.ts:default"
+      - ".omp/extensions/plan-report/plan-report.ts:processPlanCompletion"
+      - ".omp/extensions/session-presence/index.ts:default"
 
   - name: "OWP Claude workspace"
     owned_paths:
@@ -529,6 +1705,28 @@ features:
       - path: ".claude/"
         upstream_removed_in: "638398b61c"
         note: "Upstream moved .claude/ to .omp/; the fork keeps .claude/ as a skill-install target for Claude Code (forklift stamps live there)."
+    implementation: |
+      ## Intent
+      Keep a local Claude Code skill-install target at `.claude/skills/` for forklift skills even though the fork's tracked skills live under `.omp/skills/`.
+      ## Upstream behavior changed
+      Upstream moved `.claude/` to `.omp/` in 638398b61c and no longer tracks it; the fork keeps the path as a gitignored, locally stamped install target.
+      ## Invariants
+      - `.claude/` stays gitignored and is not restored as tracked source during a rebase.
+      - Forklift skills are installed/stamped into `.claude/skills/` (forklift-init, forklift-doctor, forklift-maintain) while canonical skill docs remain under `.omp/skills/`.
+      - `skill-installer` still maps the Claude Code project editor to `.claude/skills/`.
+      ## Entry points
+      - .omp/skills/skill-installer/SKILL.md:--project-editor claude
+      - .claude/skills/forklift-init/SKILL.md:forklift-init
+      ## Conflict notes
+      Accept upstream's tracked `.claude/` deletion; do not re-add tracked files there, and preserve the local ignored directory plus registry ownership.
+    upstream_behavior: "Upstream removed .claude/ in favor of .omp/; the fork retains it only as an ignored Claude Code install target."
+    invariants:
+      - ".claude/ remains untracked/gitignored across rebases."
+      - "Forklift skills continue to install into .claude/skills/ without duplicating canonical .omp/skills sources."
+      - "skill-installer keeps the Claude project-editor mapping to .claude/skills/."
+    entry_points:
+      - ".omp/skills/skill-installer/SKILL.md:--project-editor claude"
+      - ".claude/skills/forklift-init/SKILL.md:forklift-init"
 
   - name: "OWP skills"
     owned_paths:
@@ -537,6 +1735,27 @@ features:
       - ".omp/skills/owp-developer/"
       - ".omp/skills/skill-installer/"
       - ".omp/skills/tmux-debug/"
+    implementation: |
+      ## Intent
+      Ship five agent-facing skills under `.omp/skills/`: grounded web research via Google AI Mode, provider onboarding, owp debugging, cross-editor skill installation, and tmux-based TUI debugging.
+      ## Upstream behavior changed
+      Upstream ships no OWP-specific skills; its skill loader only discovers generic project/user skills.
+      ## Invariants
+      - Each skill directory keeps `SKILL.md` with `name`/`description` frontmatter so project skill discovery admits it.
+      - `google-ai-research` uses Google AI Mode (`udm=50`) and answers from real sources; `onboard-provider` probes `/models` to infer API shape/auth and writes `~/.omp/agent/models.yml`.
+      - `owp-developer` keeps its `references/` gotcha docs; `skill-installer` auto-detects editor homes; `tmux-debug` drives detached tmux sessions.
+      ## Entry points
+      - packages/coding-agent/src/extensibility/skills.ts:loadSkills
+      - .omp/skills/onboard-provider/probe-provider.ts:main
+      ## Conflict notes
+      Keep the fork's `.omp/skills/*` directories when upstream changes skill discovery; they are runtime-loaded data, not import targets.
+    upstream_behavior: "Upstream has no OWP-specific skills; generic skill discovery does not provide research, onboarding, owp-developer, installer, or tmux-debug guidance."
+    invariants:
+      - "All five skill directories retain valid SKILL.md frontmatter discoverable from the project .omp/skills tree."
+      - "probe-provider.ts detects API shape from /models, writes ~/.omp/agent/models.yml, and exits 0/1 with JSON or stderr output."
+    entry_points:
+      - "packages/coding-agent/src/extensibility/skills.ts:loadSkills"
+      - ".omp/skills/onboard-provider/probe-provider.ts:main"
 
   - name: "OWP commands"
     owned_paths:
@@ -544,6 +1763,33 @@ features:
       - ".omp/commands/release.md"
       - ".omp/commands/review-prs.md"
       - ".omp/commands/triage.md"
+    implementation: |
+      ## Intent
+      Provide fork-specific agent workflows for issue fixing, release automation, PR review and triage as repo-local slash commands.
+      ## Upstream behavior changed
+      Upstream has none of these four workflows, so a rebase can silently drop the fork's command prompts.
+      ## Invariants
+      - fix-issues and review-prs keep parallel task fan-out with isolated work per issue or PR.
+      - release delegates to `bun scripts/release.ts $ARGUMENTS` and expects tag, push and CI watch.
+      - triage defaults to a 7-day window and skips already-triaged issues.
+      ## Entry points
+      - .omp/commands/fix-issues.md:Fix Issues Command
+      - .omp/commands/release.md:Release
+      - .omp/commands/review-prs.md:Review PRs
+      - .omp/commands/triage.md:Triage Command
+      ## Conflict notes
+      Keep these fork command prompts; upstream command additions are additive and never justify deleting them.
+    upstream_behavior: "Upstream does not ship the fork's fix-issues, release, review-prs or triage command prompts."
+    invariants:
+      - "all four command files stay in .omp/commands"
+      - "issue/PR workflows keep one isolated unit of work per parallel subagent"
+      - "release continues through bun scripts/release.ts with tag and CI handling"
+      - "triage keeps its 7-day default and already-triaged skip"
+    entry_points:
+      - ".omp/commands/fix-issues.md:Fix Issues Command"
+      - ".omp/commands/release.md:Release"
+      - ".omp/commands/review-prs.md:Review PRs"
+      - ".omp/commands/triage.md:Triage Command"
 
   - name: "OWP spec docs"
     owned_paths:
@@ -556,6 +1802,30 @@ features:
       - "openspec/specs/rpc-ask-debug/"
       - "openspec/specs/session-directory-event/"
       - "openspec/specs/skill-rediscovery/"
+    implementation: |
+      ## Intent
+      Keep OpenSpec requirements describing the fork's contracts (ask/debug modes, dual-mode loader, install-binary, mode cycle, RPC, session-directory event, skill rediscovery) as the spec-of-record for rebase reviews.
+      ## Upstream behavior changed
+      Upstream has no openspec/ tree; these specs and the spec-driven config are fork-only documentation added alongside the OWP features.
+      ## Invariants
+      - openspec/config.yaml keeps `schema: spec-driven` and the eight registered spec directories keep their spec.md contracts.
+      - The archived skill-group-toggle spec stays separate and is not claimed by this feature.
+      - Spec scenarios keep pinning fork behavior such as atomic ask/debug mode transitions, install-binary build-before-promote and CLI-only session_directory emission.
+      ## Entry points
+      - openspec/config.yaml:schema
+      - openspec/specs/ask-mode/spec.md:Ask mode activation via slash command
+      - openspec/specs/install-binary-command/spec.md:install-binary slash command
+      ## Conflict notes
+      Docs-only: keep the fork spec files; upstream has no counterpart to merge, so a sync must not delete or overwrite them.
+    upstream_behavior: "Upstream ships no OpenSpec config or spec tree; all of openspec/ is fork-owned documentation."
+    invariants:
+      - "config.yaml stays schema: spec-driven"
+      - "the eight owned spec.md files remain available as fork contract records"
+      - "archived skill-group-toggle spec stays outside this feature's ownership"
+    entry_points:
+      - "openspec/config.yaml:schema"
+      - "openspec/specs/ask-mode/spec.md:Ask mode activation via slash command"
+      - "openspec/specs/install-binary-command/spec.md:install-binary slash command"
 
   - name: "OWP AI package"
     owned_paths:
@@ -597,6 +1867,32 @@ features:
       - path: "packages/ai/test/kimi-tool-call-healing.test.ts"
         upstream_removed_in: "3c4023037e"
         note: "upstream deleted this module after the fork's merge-base; the fork keeps its copy until it migrates to upstream's new layout"
+    implementation: |
+      ## Intent
+      Keep fork-owned AI modules and the OAuth CLI entry upstream deleted or relocated, including Kimi tool-call healing and schema/env-key helpers.
+      ## Upstream behavior changed
+      Upstream moved compat/schema work into the catalog package and renamed the stream-markup healer; the fork keeps its copies under packages/ai/src/utils.
+      ## Invariants
+      - Kimi leaked tool-call markers are stripped and promoted to tool calls without dropping structured calls.
+      - Env API-key helpers remain exported from @oh-my-pi/pi-ai and consumed by providers/auth.
+      - Fork-only schema normalizers (CCA, Google, strict mode, zod decontamination) stay available in the fork's layout.
+      ## Entry points
+      - packages/ai/src/env-api-key.ts:getEnvApiKey
+      - packages/ai/src/index.ts:env-api-key
+      - packages/ai/src/utils/tool-call-healing.ts:ToolCallHealer
+      - packages/ai/src/utils/schema/strict-mode.ts:sanitizeSchemaForStrictMode
+      ## Conflict notes
+      Keep fork-owned files against upstream deletions; in shared index.ts/types.ts/anthropic.ts retain fork exports and flag handling while taking upstream's other updates.
+    upstream_behavior: "Upstream deleted or relocated these AI modules into its catalog/schema layout; the fork preserves its own copies and exports."
+    invariants:
+      - "Leaked Kimi section/call marker tokens are held back when partial and become tool calls while visible text stays marker-free."
+      - "getEnvApiKey and friends stay re-exported from packages/ai/src/index.ts and resolve keys for provider requests."
+    entry_points:
+      - "packages/ai/src/env-api-key.ts:getEnvApiKey"
+      - "packages/ai/src/index.ts:env-api-key"
+      - "packages/ai/src/utils/tool-call-healing.ts:ToolCallHealer"
+      - "packages/ai/src/utils/schema/strict-mode.ts:sanitizeSchemaForStrictMode"
+    test_command: "bun test packages/ai/test/kimi-tool-call-healing.test.ts"
 
   - name: "OWP agent package"
     owned_paths:
@@ -604,6 +1900,29 @@ features:
       - "packages/agent/test/otel.test.ts"
     protecting_tests:
       - "packages/agent/test/otel.test.ts"
+    implementation: |
+      ## Intent
+      Keep the fork agent-package deltas that make prompt-cache prefixes dialect-aware and keep OTel instrumentation observable in the agent test suite.
+      ## Upstream behavior changed
+      Upstream append-only-context.ts has no exampleDialect in its prefix fingerprint and its otel test disables tracing, so dialect-dependent tool examples and span assertions diverge.
+      ## Invariants
+      - The prefix fingerprint includes ex: options.exampleDialect so a dialect change rebuilds the stable tool prefix.
+      - Digest-based sync preserves the byte-stable message prefix across in-place rewrites and clears the log on compaction or model change.
+      - The otel test does not disable trace or context.
+      ## Entry points
+      - packages/agent/src/append-only-context.ts:AppendOnlyContextManager
+      - packages/agent/src/append-only-context.ts:StablePrefix
+      ## Conflict notes
+      Keep exampleDialect and the trace-enabled test on the fork side; upstream newer prefix fields may be adopted only if ported without dropping the dialect fingerprint.
+    upstream_behavior: "Upstream append-only-context.ts omits the exampleDialect prefix-fingerprint field and its otel test disables tracing, unlike the fork."
+    invariants:
+      - "The stable-prefix fingerprint includes ex: options.exampleDialect so dialect-dependent tool examples invalidate the cached prefix."
+      - "Digest-based sync keeps the byte-stable message prefix across in-place rewrites and clears the log on compaction or model change."
+      - "The otel test leaves trace and context enabled so instrumentation stays observable."
+    entry_points:
+      - "packages/agent/src/append-only-context.ts:AppendOnlyContextManager"
+      - "packages/agent/src/append-only-context.ts:StablePrefix"
+    test_command: "bun test packages/agent/test/otel.test.ts"
 
   - name: "OWP coding-agent package"
     owned_paths:
@@ -784,6 +2103,39 @@ features:
       - path: "packages/coding-agent/src/launch/broker.ts"
         upstream_removed_in: "8966bff8aa"
         note: "Upstream replaced the per-scope broker with one daemon (8966bff8aa, src/daemon/). The fork keeps the broker layer for now: adopting src/daemon/ pulls in 16 subsystems the fork never took (disasm/*, irc/*, lsp/uri + watched-files, mcp/host/*, session/transcript-index*, async/notify, exec/shell-process, cli/ps-model, tools/streaming-output, utils/text-width) at ~9,175 upstream lines with their own further deps - that is the 8296-commit gap, not a broker divergence. Fork delta is 10 lines at broker.ts:880-889 (PTY start exports SHELL in env because the `exec` wrapping defeated node-pty's `shell` option); it is obsolete under upstream's structure, which builds ProcSpec via shellProcessCommand({...}) + env: { ...shell.env, ...params.env } where procmgr's buildSpawnEnv already sets SHELL (packages/utils/src/procmgr.ts:48). So the daemon migration carries no fork code across - only the subsystem adoption. launch/client.ts, services.ts, paths.ts, ensure.ts, presence.ts, protocol.ts are byte-identical to the merge-base upstream, so they re-sync for free."
+    implementation: |
+      ## Intent
+      Hold the fork's pre-rebuild coding-agent modules and local patches that upstream deleted or replaced, keeping the fork's edit, TUI, tool and provider seams operational until migration.
+      ## Upstream behavior changed
+      Upstream nativized the edit pipeline, rebuilt the TUI as reactive JSX, folded eval/browser elsewhere, centralized settings and replaced the per-scope broker with src/daemon/.
+      ## Invariants
+      - Keep kept-copy modules (config/file-lock, edit/diff/replace/normalize/notebook, prompts, tools/render-utils, tui/*, sixel, broker) instead of taking upstream deletions; broker PTY start still exports SHELL in env.
+      - Tool registration keeps hidden tools explicit-only, checkpoint/rewind pairing, ask tool UI gating; auto-generated guard uses strict header markers; resolve invocations report sourceToolName/label and requeue on apply failure.
+      - Settings writes are copy-on-write and deleteByPath prunes empty parent records; omp extension roots still feed skill/slash/rule/prompt/hook discovery.
+      ## Entry points
+      - packages/coding-agent/src/config/settings.ts:deleteByPath
+      - packages/coding-agent/src/tools/builtin-names.ts:HIDDEN_TOOL_NAMES
+      - packages/coding-agent/src/tools/resolve.ts:runResolveInvocation
+      - packages/coding-agent/src/launch/broker.ts:startDaemonBrokerFromEnvironment
+      ## Conflict notes
+      Port unrelated upstream fixes into the fork's copies; do not accept upstream's file deletions or wholesale TUI/edit/broker rewrites, and preserve the listed local patches at their seams.
+    upstream_behavior: "Upstream deleted or rewrote these modules (native edit engine, reactive TUI, centralized settings, daemon broker), while the fork still runs its own copies with local patches."
+    invariants:
+      - "Fork-kept modules such as config/file-lock.ts, edit/diff.ts, replace.ts, normalize.ts, prompts, render-utils, tui/*, sixel and launch/broker.ts are not dropped by upstream deletions."
+      - "Tool creation keeps hidden tools explicit-only, checkpoint/rewind auto-pairing and ask-tool UI gating; generated-file guard markers stay strict and resolve results retain sourceToolName/label details."
+      - "Settings mutations copy on write and prune emptied records; OMP extension roots keep feeding skills, slash commands, rules, prompts and hooks; broker PTY start exports SHELL in env."
+    entry_points:
+      - "packages/coding-agent/src/config/settings.ts:deleteByPath"
+      - "packages/coding-agent/src/config/settings-ui.ts:layer"
+      - "packages/coding-agent/src/tools/builtin-names.ts:HIDDEN_TOOL_NAMES"
+      - "packages/coding-agent/src/tools/auto-generated-guard.ts:detectAutoGeneratedMarker"
+      - "packages/coding-agent/src/tools/resolve.ts:runResolveInvocation"
+      - "packages/coding-agent/src/tools/checkpoint.ts:CheckpointTool"
+      - "packages/coding-agent/src/edit/normalize.ts:getLeadingWhitespace"
+      - "packages/coding-agent/src/discovery/omp-plugins.ts:loadTools"
+      - "packages/coding-agent/src/launch/broker.ts:startDaemonBrokerFromEnvironment"
+      - "packages/coding-agent/scripts/legacy-pi-virtual-module.ts:createLegacyPiVirtualModulePlugin"
+    test_command: "bun test packages/coding-agent/test/tools/index.test.ts packages/coding-agent/test/edit-mode.test.ts packages/coding-agent/test/plan-mode/approved-plan.test.ts"
 
   - name: "Tool command transport (bash commands)"
     description: "The upstream command transport adopted on top of the fork's own host-command seam: discoverable tools mount as commands a bash run resolves by leading word. The fork's stack is upstream's modules plus the wiring the fork needed — the engine seam (Shell host-command seam feature), specialToolCommands presented over the fork's xd:// devices rather than upstream's standalone resolve/reject/propose tools, and tools.commands (default on) so the transport is the fork's default, with `false` restoring top-level presentation."
@@ -812,6 +2164,12 @@ features:
       - "packages/coding-agent/src/modes/rpc/wire/rpc-wire.schema.json"
       - "packages/coding-agent/src/modes/rpc/wire/state.ts"
     upstream_deleted_paths:
+      - path: "packages/tui/src/chat/tool-execution.ts"
+        upstream_removed_in: "7784896434"
+        note: "upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild file; the fork has not adopted that rebuild, so its tool-execution renderer - which draws a dispatched tool command's call and result - stays. Acknowledged port, not a live divergence."
+      - path: "packages/tui/src/tools/index.ts"
+        upstream_removed_in: "7784896434"
+        note: "upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild file; the fork has not adopted that rebuild, so its tool registry that mounts the bash card stays. Acknowledged port, not a live divergence."
       - path: "packages/tui/src/tools/bash.ts"
         upstream_removed_in: "7784896434"
         note: "upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild file; the fork has not adopted that rebuild, so its bash card - which now also draws each tool command a run dispatched - stays. Acknowledged port, not a live divergence."
@@ -819,6 +2177,33 @@ features:
       - "packages/coding-agent/test/tools/index.test.ts"
       - "packages/coding-agent/test/tools/tool-command-transport.test.ts"
     coverage_exempt: "dispatch is exercised at runtime by tools/index.test.ts and tool-command-transport.test.ts (a real bash run routes a mounted command through the engine); output-meta-format's notices are covered by the streaming-output contract it renders; the sdk/* wire files and rpc-wire.generated.ts/schema.json are generated by gen:rpc from modes/rpc/wire/state.ts and are asserted by test/rpc-wire"
+    implementation: |
+      ## Intent
+      Mount discoverable tools as bash commands (the fork's default transport) while retaining the fork's `xd://` device dispatch for resolve/reject/propose.
+      ## Upstream behavior changed
+      Upstream adopted the command transport with standalone resolve/reject/propose tools; the fork keeps device-backed special commands, a default-on `tools.commands`, and shared state between command and `xd://` transports.
+      ## Invariants
+      - `tools.commands` defaults true; mounts only when bash is available, and `false` restores top-level tool presentation.
+      - Reserved/shell-builtin names (`read`, `cat`, `grep`) never mount; dispatch goes through session permissions and records ToolCommandDispatch per run.
+      - Special commands dispatch to `xd://resolve|reject|propose`; generated RPC wire files stay in sync with `modes/rpc/wire/state.ts`.
+      ## Entry points
+      - packages/coding-agent/src/tools/settings.ts:cfgToolsCommands
+      - packages/coding-agent/src/tools/index.ts:createTools
+      - packages/coding-agent/src/exec/tool-command-host.ts:createToolCommandHandler
+      - packages/coding-agent/src/tools/resolve.ts:specialToolCommands
+      ## Conflict notes
+      Take upstream transport improvements but keep device-backed special commands, the default-on setting, dispatch logging, and generated wire files.
+    upstream_behavior: "Upstream mounts tools as bash commands with standalone resolution tools and does not share state with the fork's xd:// device transport."
+    invariants:
+      - "tools.commands is default-on, requires bash, and can be disabled to expose every tool top-level."
+      - "Shell-owned names are never mounted; each dispatch is permission-checked and logged in the run's toolCommands details."
+      - "resolve/reject/propose dispatch through xd:// devices rather than standalone tools."
+    entry_points:
+      - "packages/coding-agent/src/tools/settings.ts:cfgToolsCommands"
+      - "packages/coding-agent/src/tools/index.ts:createTools"
+      - "packages/coding-agent/src/exec/tool-command-host.ts:createToolCommandHandler"
+      - "packages/coding-agent/src/tools/resolve.ts:specialToolCommands"
+    test_command: "bun test packages/coding-agent/test/tools/tool-command-transport.test.ts packages/coding-agent/test/tools/index.test.ts"
 
   - name: "OWP xd:// transport (xdev.ts)"
     description: "Tool mounting and dispatch through `write xd://<tool>` — the fork's default transport. Upstream replaced it with a bash command transport (Tool command transport, above); both now live in the fork, xdev as the default and the command transport opt-in per session. The device layer consumes the shared tool-command state rather than keeping a second copy: XdevState aliases ToolCommandState, the resolve/list layer delegates to it, and createXdevState delegates to createToolCommandState."
@@ -830,10 +2215,42 @@ features:
     protecting_tests:
       - "packages/coding-agent/test/write-xdev-dispatch.test.ts"
     upstream_deleted_paths:
+      - path: "packages/coding-agent/src/internal-urls/xd-protocol.ts"
+        upstream_removed_in: "de21c0ac45"
+        note: "upstream replaced xd:// devices with bash tool commands and deleted the protocol module; the fork keeps the xd:// transport as its default, so xd-protocol.ts stays as the device URI/types layer xdev.ts drives. Acknowledged port, not a live divergence."
       - path: "packages/coding-agent/src/tools/xdev.ts"
         upstream_removed_in: "ad9206d87c"
         note: "Upstream replaced the xd:// device dispatch with a bash command transport: tools mount as session commands and a bash run parses a leading tool word, so xdev.ts/ydev.ts were deleted. The fork originally recorded this as un-adoptable because its tool tree had no command transport at all and the upstream module imported tool-commands.ts, a chain that could not build here. That is no longer true: the fork now carries both the command transport (see the Tool command transport feature, seeded by a Rust host-command seam the fork built because the vendored brush engine exposed no embedder side channel) and this device layer. The device layer now consumes the shared tool-command state - XdevState aliases ToolCommandState, resolve/list delegates to it, createXdevState delegates to createToolCommandState - so xdev.ts is the device-protocol adapter over one state object, not a parallel copy. It survives because it is the fork default and xd-protocol.ts (fork-owned, no upstream counterpart) drives it."
     liveness_exempt: "xd:// transport is the fork's active tool-mounting design (tools/index.ts createTools), not an orphaned copy"
+    implementation: |
+      ## Intent
+      Mount discoverable tools under `xd://` URLs driven through read/write as the fork's default transport, sharing one canonical tool state with the upstream bash command transport.
+      ## Upstream behavior changed
+      Upstream deleted xdev.ts in favor of bash command transport; the fork keeps both, with xd:// on by default and the command transport toggleable per session.
+      ## Invariants
+      - `XdevState` aliases `ToolCommandState`; `createXdevState` delegates to `createToolCommandState` and resolve/list delegate to tool-commands, so no second state exists.
+      - `write xd://<tool>` validates JSON args with `validateAgentToolArguments`, streams through write's incremental decoding, and strips the `xd://` prefix in both dispatch and executable resolution.
+      - Device writes take the mounted tool's approval tier with `policyKey` = device name; malformed payloads fail closed to exec.
+      - `read xd://` lists devices, `read xd://<tool>` shows docs + schema; the write renderer draws nothing until the path is known not to be xd://.
+      ## Entry points
+      - packages/coding-agent/src/tools/index.ts:createXdevState
+      - packages/coding-agent/src/tools/xdev.ts:dispatchXdevTool
+      - packages/coding-agent/src/internal-urls/xd-protocol.ts:XdProtocolHandler
+      ## Conflict notes
+      When upstream changes the command transport, keep the shared-state delegation, prefix stripping and device-scoped approval policyKey; keep xdev.ts when upstream's deletion conflicts.
+    upstream_behavior: "Upstream replaced xd:// device dispatch with bash command transport and deleted xdev.ts; the fork keeps both transports over one shared tool-command state."
+    invariants:
+      - "XdevState is ToolCommandState and createXdevState/resolve/list delegate to tool-commands rather than duplicating state."
+      - "write xd://<tool> dispatches validated JSON args and strips the xd:// prefix in dispatch and executable resolution."
+      - "Approval uses the mounted tool's tier with a device-name policyKey; malformed payloads fail closed."
+      - "Both transports default on; each discoverable tool mounts once and is reachable through either spelling."
+    entry_points:
+      - "packages/coding-agent/src/tools/xdev.ts:resolveMountedXdevExecutable"
+      - "packages/coding-agent/src/tools/xdev.ts:dispatchXdevTool"
+      - "packages/coding-agent/src/internal-urls/xd-protocol.ts:XdProtocolHandler"
+      - "packages/coding-agent/src/extensibility/extensions/wrapper.ts:ExtensionToolWrapper"
+      - "packages/coding-agent/src/tools/context.ts:ToolContextStore"
+    test_command: "bun test packages/coding-agent/test/write-xdev-dispatch.test.ts"
 
   - name: "OWP natives package"
     owned_paths:
@@ -842,6 +2259,33 @@ features:
       - "packages/natives/test/windows-staging.test.ts"
     protecting_tests:
       - "packages/natives/test/windows-staging.test.ts"
+    implementation: |
+      ## Intent
+      Preserve the fork's native-addon contract: embedded archive manifest, generated bindings and Windows staging/version-stamp regression coverage for update-time contention and stale binaries.
+      ## Upstream behavior changed
+      Upstream's embedded manifest uses per-addon zstd frames with a hash and no `archive` field; the fork keeps `EmbeddedAddonArchive` with `tar.gz`, its own generated `index.d.ts`, and a rewritten staging/sentinel test.
+      ## Invariants
+      - `embeddedAddon` is null on disk; the manifest keeps `archive.format: "tar.gz"` for compiled builds.
+      - `index.d.ts` matches the fork's pi_* native build rather than upstream's regenerated surface.
+      - Windows staging is limited to win32 node_modules non-compiled installs, staged paths come first, and the release stamp must match package.json.
+      ## Entry points
+      - packages/natives/native/embedded-addon.js:EmbeddedAddonArchive
+      - packages/natives/native/embedded-addon.js:embeddedAddon
+      - packages/natives/native/index.d.ts:AudioCapture
+      - packages/natives/native/index.d.ts:executeShell
+      ## Conflict notes
+      Keep the fork's archive typedef, index.d.ts copy and rewritten sentinel checks; upstream's hash-only manifest must not overwrite them.
+    upstream_behavior: "Upstream embeds hashed zstd frames with no tar.gz archive field and regenerates index.d.ts from its own native surface."
+    invariants:
+      - "Embedded addon manifest stays null on disk and keeps the tar.gz archive descriptor for compiled builds."
+      - "Generated index.d.ts describes the fork's pi_* native build, not upstream's wider surface."
+      - "Windows staging stays gated to win32 node_modules non-compiled installs and release identity matches package.json."
+    entry_points:
+      - "packages/natives/native/embedded-addon.js:EmbeddedAddonArchive"
+      - "packages/natives/native/embedded-addon.js:embeddedAddon"
+      - "packages/natives/native/index.d.ts:AudioCapture"
+      - "packages/natives/native/index.d.ts:executeShell"
+    test_command: "bun test packages/natives/test/windows-staging.test.ts"
 
   - name: "OWP stats package"
     owned_paths:
@@ -850,6 +2294,33 @@ features:
     protecting_tests:
       - "packages/stats/test/tool-stats.test.ts"
       - "packages/stats/test/db-cost.test.ts"
+    implementation: |
+      ## Intent
+      Register the stats package as fork-owned and protect its ingest/cost behavior, especially forked-session deduplication and daily model series.
+      ## Upstream behavior changed
+      Current upstream source matches the fork at these paths: the earlier fork removal of caller-supplied `bucketMs` from model series has converged, so there is no live delta in these two files.
+      ## Invariants
+      - `backfillForkDuplicates` remains an idempotent, transaction-marked one-shot keyed by `FORK_DEDUPE_KEY`, keeping the lowest-id row per `(entry_id, timestamp)` in messages and user_messages.
+      - `orderForIngest` keeps parent-before-fork creation order within recency tiers so copied entries stay attributed to the first writer.
+      - `getModelTimeSeries` and `getModelPerformanceSeries` bucket by 86400000 ms; tool stats do not double-count entries copied into forked sessions.
+      ## Entry points
+      - packages/stats/src/db.ts:initDb
+      - packages/stats/src/db.ts:backfillForkDuplicates
+      - packages/stats/src/db.ts:getModelTimeSeries
+      - packages/stats/src/aggregator.ts:orderForIngest
+      ## Conflict notes
+      When upstream and fork hunks match, take upstream; if upstream reintroduces bucketMs or removes fork dedupe, keep the fork behavior and treat a red protecting test as feature loss.
+    upstream_behavior: "Upstream currently carries the same stats code as the fork at the owned paths; the fork's earlier bucketMs change has converged."
+    invariants:
+      - "Fork-session duplicate backfill stays idempotent and keeps lowest-id rows."
+      - "Ingest ordering keeps parent sessions before their forks."
+      - "Model series use 24-hour buckets and forked tool calls are not double-counted."
+    entry_points:
+      - "packages/stats/src/db.ts:initDb"
+      - "packages/stats/src/db.ts:backfillForkDuplicates"
+      - "packages/stats/src/db.ts:getModelTimeSeries"
+      - "packages/stats/src/aggregator.ts:orderForIngest"
+    test_command: "bun test packages/stats/test/tool-stats.test.ts packages/stats/test/db-cost.test.ts"
 
   - name: "OWP TUI package"
     owned_paths:
@@ -917,9 +2388,53 @@ features:
     protecting_tests:
       - "packages/tui/test/keys.test.ts"
       - "packages/tui/test/status-line-loop.test.ts"
+    implementation: |
+      ## Intent
+      Keep the pre-rebuild `packages/tui` surface (upstream rebuilt it as reactive JSX and deleted these files in 7784896434) with the fork grafts its features depend on.
+      ## Upstream behavior changed
+      Upstream deleted these pre-rebuild TUI modules and tests; the fork retained them and added settings layer badges, extension grouping metadata, provider labels, hyperlink helpers, and Ask/Debug status modes.
+      ## Invariants
+      - `settings-list` renders `[O]/[P]/[G]/[D]` badges via `SettingLayerBadge`/`defaultLayerBadge`/`updateLayer`, reserving 4 columns only when any layer is set.
+      - `autocomplete.ts:trySyncInlineReplace` stays an optional provider hook called after single-character inserts; `inspector-panel`/`types.ts` keep `author`, `repo`, `tags`, `group` metadata.
+      - `utils.ts:fileHyperlink` emits OSC 8, native Hangul width setters are optional-chained, mode segment shows Ask then Debug before Plan, and web-search labels include `serpapi`/`google-ai`.
+      ## Entry points
+      - packages/tui/src/components/settings-list.ts:SettingsList
+      - packages/tui/src/autocomplete.ts:trySyncInlineReplace
+      - packages/tui/src/status-line/segments.ts:modeSegment
+      - packages/tui/src/utils.ts:fileHyperlink
+      ## Conflict notes
+      Take the fork's pre-rebuild TUI files over upstream deletions; keep the grafts even when upstream adds equivalents on the rebuilt JSX surface.
+    upstream_behavior: "Upstream rebuilt packages/tui as a reactive JSX surface and deleted the pre-rebuild modules and tests the fork still owns."
+    invariants:
+      - "Settings layer badges use 4 reserved columns only when a layer is present, with [O]/[P]/[G] rendered and [D] blank."
+      - "Autocomplete providers expose optional trySyncInlineReplace; extension metadata keeps author/repo/tags/group and renders them in the inspector."
+      - "Mode status segment prefers Ask, then Debug, then Plan; fileHyperlink emits OSC 8; native width setters are optional-chained."
+    entry_points:
+      - "packages/tui/src/components/settings-list.ts:SettingsList"
+      - "packages/tui/src/autocomplete.ts:trySyncInlineReplace"
+      - "packages/tui/src/status-line/segments.ts:modeSegment"
+      - "packages/tui/src/utils.ts:fileHyperlink"
+    test_command: "bun test packages/tui/test/keys.test.ts packages/tui/test/status-line-loop.test.ts"
 
   - name: "OWP utils package"
     owned_paths: []
+    implementation: |
+      ## Intent
+      Keep the registry umbrella entry that marks the utils package as fork-managed while it owns no paths; concrete utils fixes live under their specific features.
+      ## Upstream behavior changed
+      Upstream has no such umbrella entry; this bucket must not claim upstream-owned utils files during a rebase.
+      ## Invariants
+      - `owned_paths` stays empty so doctor does not claim upstream-owned utils files.
+      - No behavior is attached here: no protecting tests, entry points or test command.
+      - Specific utils changes stay registered with their owning features (e.g. restore-hint helper, deleted-module stubs).
+      ## Entry points
+      - none; this feature owns no source paths
+      ## Conflict notes
+      Never move utils paths into this bucket to resolve a conflict; update the specific owning feature instead.
+    upstream_behavior: "Upstream has no umbrella utils registration; the fork's utils changes are tracked by their individual features."
+    invariants:
+      - "owned_paths remains empty"
+      - "no behavior, tests or entry points are attached to this registry bucket"
 
   - name: "OWP catalog package"
     owned_paths:
@@ -932,6 +2447,29 @@ features:
       - "packages/catalog/test/yolo-auto-provider.test.ts"
     protecting_tests:
       - "packages/catalog/test/build.test.ts"
+    implementation: |
+      ## Intent
+      Hold the fork's generated catalog artifacts and test adjustments that keep model classification, thinking-mode resolution and provider discovery stable across upstream catalog regenerations.
+      ## Upstream behavior changed
+      Upstream's unbounded haiku `thinking-mode "budget"` rule ties with the adaptive rule on 4.7+ Haiku, and its discovery tests share the real model cache instead of isolated temp caches.
+      ## Invariants
+      - The haiku budget rule stays bounded to `revision "<4.7"` so 4.7+ Haiku resolves `anthropic-adaptive` without AmbiguousOverlapError discarding a provider's model slice.
+      - Generated rules.json and models.json stay regenerated from the KDL rules whenever a rule changes.
+      - Catalog discovery tests keep temp `cacheDbPath` isolation; yolo-auto rows keep flat-rate zero cost and `supportsStore: false`.
+      ## Entry points
+      - 'packages/catalog/src/compat/rules/classes/anthropic.kdl:class "anthropic"'
+      - packages/catalog/test/build.test.ts:buildModel
+      ## Conflict notes
+      Keep the bounded haiku rule and isolated-cache tests; take upstream catalog regenerations only after re-running the catalog tests and regenerating the JSON artifacts.
+    upstream_behavior: "Upstream regenerates rules.json/models.json from its own ruleset with an unbounded haiku budget rule and tests that can touch the shared model cache."
+    invariants:
+      - "haiku thinking-mode budget applies only before revision 4.7; newer Haiku resolves anthropic-adaptive"
+      - "generated rules.json and models.json stay in sync with the KDL rules"
+      - "catalog discovery tests use temp cacheDbPath and yolo-auto keeps flat-rate cost with supportsStore false"
+    entry_points:
+      - "packages/catalog/src/compat/rules/classes/anthropic.kdl:class \"anthropic\""
+      - "packages/catalog/test/build.test.ts:buildModel"
+    test_command: "bun test packages/catalog/test/build.test.ts"
 
   - name: "OWP Rust crates"
     description: "Fork-owned Rust: the pi_* crate layout (upstream renamed to omp_*), the shell-reserved-command-name bridge added for the tool-command transport, and the vendored brush-core visibility widening that bridge required."
@@ -960,6 +2498,30 @@ features:
     protecting_tests:
       - "crates/pi-shell/tests/shell_names.rs"
     coverage_exempt: "the bridge is exercised at runtime by the TS tool-command layer and cargo check/test:rs; brush-core changes are visibility-only (pub(crate) -> pub) with no behavioral change to guard"
+    implementation: |
+      ## Intent
+      Keep the fork's pi_* crate tree and the brush-core/pi-shell seam that resolves tool commands to in-process host handlers instead of PATH binaries.
+      ## Upstream behavior changed
+      Upstream renamed the crates to omp_* and replaced vendored brush-core; the fork keeps the pre-rename paths where the reserved-name bridge lives.
+      ## Invariants
+      - reserved_command_names() derives from brush-core keywords, builtin registries and self-run shells, sorted and deduplicated.
+      - HostCommands is default-empty and copy-on-write, and pi-natives exports shell_reserved_command_names across napi.
+      - Names the engine owns stay reserved even when a tool shares them; unreserved names remain mountable.
+      ## Entry points
+      - crates/pi-shell/src/lib.rs:reserved_command_names
+      - crates/pi-natives/src/shell.rs:shell_reserved_command_names
+      - crates/vendor/brush-core/src/host_commands.rs:HostCommands
+      ## Conflict notes
+      Keep the fork's pi_* tree and visibility widenings over upstream's omp_* rename; port upstream engine changes into the vendored copy instead of deleting these paths.
+    upstream_behavior: "Upstream renamed the crates to omp_* and replaced vendored brush-core, so the fork's reserved-name/host-command bridge has no upstream path to merge into."
+    invariants:
+      - "Reserved names are built from engine tables and stay sorted and deduplicated."
+      - "HostCommands starts empty, propagates through Clone and configures copy-on-write; napi exposes the reserved-name list."
+    entry_points:
+      - "crates/pi-shell/src/lib.rs:reserved_command_names"
+      - "crates/pi-natives/src/shell.rs:shell_reserved_command_names"
+      - "crates/vendor/brush-core/src/host_commands.rs:HostCommands"
+    test_command: "cargo test -p pi-shell --test shell_names"
 
   - name: "Shell host-command seam (tool commands)"
     description: "The engine capability the bash command transport needs: a tool command resolves in-process to a host handler instead of a PATH binary. brush-core carries a HostCommands table on the shell (name to handler, Default-empty, copy-on-write on configure); pi-shell registers each name as one shared builtin reading that table; pi-natives exports the request/result across napi. The fork needed this because the vendored brush-core build exposes no embedder side channel — a builtin registration is only fn pointers — so a per-name handler had nowhere to live. Upstream implements the same seam on its own bash engine (crates/shell/src/commands.rs, driven by a native-ref protocol at 1<<62); the fork's brush-core build has no such protocol, so the handler rides the shell's own table instead — the same tool-command contract, reached through a mechanism the fork's engine supports."
@@ -989,6 +2551,32 @@ features:
       - "crates/pi-shell/tests/host_commands.rs"
       - "crates/pi-shell/tests/shell_names.rs"
     coverage_exempt: "proven with real shell runs (dispatch with argv, shadowing a PATH binary, overriding a fork builtin, exit status through a pipeline, stdin only on a bare '-', an unconfigured shell unchanged); napi wiring is exercised by the rebuilt addon and the TS transport that installs it"
+    implementation: |
+      ## Intent
+      Give the fork brush-core shell a host-command table so a tool command resolves in-process to a JS handler instead of a PATH binary or builtin.
+      ## Upstream behavior changed
+      Upstream implements the same contract on its own bash engine via a native-ref protocol at 1<<62; the vendored brush-core build has no such protocol and upstream deleted the pre-rename pi-shell paths.
+      ## Invariants
+      - HostCommands is Default-empty and copy-on-write: an unconfigured shell is unchanged and configuring one shell never mutates another.
+      - Registered names resolve before PATH and before fork builtins; argv excludes argv[0], cwd and gated stdin reach the handler, and exit status/stdout/stderr propagate.
+      - napi request/result cross as ShellCommands with call_async_catch backpressure; rejected handlers become exit 1 with stderr.
+      ## Entry points
+      - crates/vendor/brush-core/src/host_commands.rs:HostCommands
+      - crates/pi-shell/src/host.rs:HostCommand
+      - crates/pi-shell/src/shell.rs:ShellExecuteOptions
+      - crates/pi-natives/src/shell/commands.rs:ShellCommands
+      ## Conflict notes
+      Keep the brush-core table and pre-rename pi-shell tree as acknowledged upstream deletions; do not transplant upstream native-ref protocol into this engine.
+    upstream_behavior: "Upstream implements the tool-command seam on its own bash engine through a native-ref protocol at 1<<62, which the fork vendored brush-core build does not support."
+    invariants:
+      - "HostCommands is Default-empty and copy-on-write, so an unconfigured shell behaves unchanged and configuring one shell never mutates another."
+      - "A registered name resolves before PATH lookup and before fork builtins; the handler receives argv without argv[0], cwd and stdin only when asked with a bare \"-\", and its status and output propagate."
+      - "The napi ShellCommands bridge awaits handlers with call_async_catch backpressure and turns rejection or errors into exit 1 with stderr, keeping the run alive."
+    entry_points:
+      - "crates/vendor/brush-core/src/host_commands.rs:HostCommands"
+      - "crates/pi-shell/src/host.rs:HostCommand"
+      - "crates/pi-shell/src/shell.rs:ShellExecuteOptions"
+      - "crates/pi-natives/src/shell/commands.rs:ShellCommands"
 
   - name: "OWP scripts"
     owned_paths:
@@ -996,6 +2584,28 @@ features:
       - "scripts/session-stats/README.md"
     liveness_exempt: "scripts are run by path (mise task / CI), not imported"
     coverage_exempt: "upstream documentation only - scripts/session-stats/README.md has no behavioral contract to test"
+    implementation: |
+      ## Intent
+      Keep ad-hoc fork analysis tooling usable with the fork's model identifiers and current edit separator when summarizing benchmark runs and session statistics.
+      ## Upstream behavior changed
+      Upstream's bench summarizer prints raw model ids and its README documents the old `¶PATH` edit section marker.
+      ## Invariants
+      - shortModel normalizes a leading `p-anthropic/` to `anthropic/` before splitting and stripping `:nitro` so prefixed and unprefixed models aggregate together.
+      - session-stats README documents `@PATH` sections and ss_edit_sections columns; other separator behavior, formats and flags stay upstream's.
+      - Both are run by path (mise task/CI), not imported, so import-liveness and unit-test coverage are not applicable.
+      ## Entry points
+      - scripts/eval-bench-runs.ts:shortModel
+      - scripts/session-stats/README.md:ss_edit_sections
+      ## Conflict notes
+      Keep the fork's model-prefix normalization and `@PATH` documentation on merge; upstream-only changes to formats, sorting or stats tables may be taken as long as these two lines survive.
+    upstream_behavior: "Upstream prints raw benchmark model ids and documents the legacy ¶PATH edit section marker; the fork normalizes p-anthropic ids and documents @PATH."
+    invariants:
+      - "shortModel rewrites a leading p-anthropic/ to anthropic/ before taking the final path segment and dropping :nitro."
+      - "The session-stats README keeps ss_edit_sections documented with @PATH separators."
+      - "Both files remain path-invoked analysis tooling rather than importable library modules."
+    entry_points:
+      - "scripts/eval-bench-runs.ts:shortModel"
+      - "scripts/session-stats/README.md:ss_edit_sections"
 
   - name: "OWP Python RPC"
     description: "The fork's robomp subset: upstream renamed omp-rpc to robomp long ago, so the fork keeps a trimmed copy of upstream's robomp tree (56 upstream-identical files) plus its own refreshed web bundle assets"
@@ -1064,6 +2674,32 @@ features:
     upstream_deleted_paths:
       - path: "python/omp-rpc/"
         note: "Upstream deleted python/omp-rpc/ upstream; the fork keeps it as its own RPC module and must not take-upstream the deletion. Pre-existing drift recorded here so check 6 reports PORT (acknowledged) instead of FAIL (it also predates the forklift cutover commits)."
+    implementation: |
+      ## Intent
+      Keep the fork's trimmed robomp RPC/dashboard subset (issue triage, PR review, release tracking, web UI) alive after upstream renamed and deleted its old RPC tree.
+      ## Upstream behavior changed
+      Upstream renamed `omp-rpc` to robomp and later removed most of it; the fork deliberately keeps a 56-file subset plus refreshed web bundle assets, prompts and tests, and sync must not restore or delete around it.
+      ## Invariants
+      - `issue_index` stays a local FTS5 mirror fed by webhooks and periodic `IssueIndexSync`; `parse_search_query` keeps GitHub-style qualifiers.
+      - PR review is COMMENT-only (never approve/merge) with SQLite-staged inline comments and a read-only isolated worktree.
+      - Web work items dedupe live/inflight rows, hide terminal issues unless still live, and keep the status-contract fixture in sync.
+      ## Entry points
+      - python/robomp/src/issue_index.py:parse_search_query
+      - python/robomp/src/issue_index.py:ingest_webhook_payload
+      - python/robomp/web/src/work-items.ts:buildWorkItems
+      - python/robomp/tests/test_status_contract.py:test_status_contract
+      ## Conflict notes
+      Do not take upstream deletions of the retained subset; merge upstream robomp fixes into these files but keep fork prompts, static bundle assets and the status-contract fixture.
+    upstream_behavior: "Upstream renamed omp-rpc to robomp and removed the old tree; the fork keeps its own trimmed robomp module and refreshed web bundle."
+    invariants:
+      - "Local issue index mirrors issues/PRs via webhooks plus periodic reconcile and parses GitHub-style search qualifiers."
+      - "PR reviews remain COMMENT-only with SQLite-staged inline comments; reviews never approve or merge."
+      - "Web cards prefer live events over stale issue rows and keep the committed status-contract fixture current."
+    entry_points:
+      - "python/robomp/src/issue_index.py:parse_search_query"
+      - "python/robomp/src/issue_index.py:ingest_webhook_payload"
+      - "python/robomp/web/src/work-items.ts:buildWorkItems"
+      - "python/robomp/tests/test_status_contract.py:test_status_contract"
 
   - name: "OWP documentation"
     owned_paths:
@@ -1080,9 +2716,51 @@ features:
       - "docs/notebook-tool-runtime.md"
       - "docs/web-native-feasibility.md"
     coverage_exempt: "documentation only"
+    implementation: |
+      ## Intent
+      Keep fork-owned docs recording session prompt templates, bug postmortems, rebase strategy, deferred design decisions, runtime internals and web-native feasibility for future maintainers.
+      ## Upstream behavior changed
+      Upstream ships a different docs tree with none of these files, and its docs index is regenerated from `docs/` at build time; a rebase can otherwise overwrite or drop them.
+      ## Invariants
+      - The 12 fork doc paths stay present and reachable over `omp://` via docs-index.ts (disk in dev, `dist/docs-index.generated.txt` in packaged builds).
+      - `bundleDist` keeps embedding docs and resets the generated embed afterward; ask/debug session docs keep their RFC-2119 and XML-tag framing.
+      - `maintaining-owp-fork.md` keeps the "owp = omp + feature stack" rebase contract; the mode-registry doc keeps the deferral rationale.
+      ## Entry points
+      - docs/maintaining-owp-fork.md:Philosophy
+      - docs/mode-registry-future-architecture.md:Mode Registry — Future Architecture (Deferred)
+      - packages/coding-agent/src/internal-urls/docs-index.ts:getDocFilenames
+      - packages/coding-agent/scripts/bundle-dist.ts:bundleDist
+      ## Conflict notes
+      Keep fork docs whenever upstream's docs tree conflicts; adopt upstream embedding format changes in docs-index.ts/bundleDist but never let regeneration delete the fork docs.
+    upstream_behavior: "Upstream has none of these fork-specific session prompts, postmortems and design notes, and regenerates its docs index from its own docs tree."
+    invariants:
+      - "All 12 fork doc paths remain present and reachable through the `omp://` docs index."
+      - "bundleDist keeps embedding docs into dist/docs-index.generated.txt and resets it after packaging."
+      - "Ask/debug session docs keep RFC-2119 keyword and XML-tag framing; maintenance and mode-registry docs keep their rebase/deferral rationale."
+    entry_points:
+      - "docs/maintaining-owp-fork.md:Philosophy"
+      - "docs/mode-registry-future-architecture.md:Mode Registry — Future Architecture (Deferred)"
+      - "packages/coding-agent/src/internal-urls/docs-index.ts:getDocFilenames"
+      - "packages/coding-agent/scripts/bundle-dist.ts:bundleDist"
 
   - name: "OWP GitHub config"
     owned_paths: []
+    implementation: |
+      ## Intent
+      Placeholder kept from the original fork feature list; it owns no paths and has no behavioral delta for a rebase to restore.
+      ## Upstream behavior changed
+      None: upstream `.github/` workflows and templates are taken as-is on every sync.
+      ## Invariants
+      - `owned_paths` stays empty; no `.github/` file is fork-owned by this feature.
+      - No protecting tests or entry points: rebase tooling must not treat this entry as code-owning.
+      ## Entry points
+      None — the entry has no owned paths or wiring.
+      ## Conflict notes
+      On `.github/` conflicts take upstream; this feature contributes no fork side to keep.
+    upstream_behavior: "No fork behavior change: upstream .github/ configuration is taken verbatim at each sync."
+    invariants:
+      - "The feature owns no paths, so no .github/ file is restored by a rebase."
+      - "Keep the empty entry rather than inventing fork-owned GitHub config."
 
   - name: "OWP root config and assets"
     owned_paths:
@@ -1103,6 +2781,32 @@ features:
       - "tsconfig.json"
       - "tsconfig.tools.json"
     coverage_exempt: "repository configuration (package.json, tsconfigs, Dockerfiles, assets) - no product behavior a unit test can assert"
+    implementation: |
+      ## Intent
+      Register root workspace/build configuration as fork-owned so upstream config churn cannot silently change the fork's pinned toolchain, package layout, or container build.
+      ## Upstream behavior changed
+      The only live fork delta is in `Dockerfile`: comments no longer reference the removed `Dockerfile.robomp`; the other listed root configs currently match upstream.
+      ## Invariants
+      - `package.json` keeps the workspace catalog pins and release scripts (including `ci:release:build-binaries`) used by the fork's packaging pipeline.
+      - `Dockerfile` comments do not point at `Dockerfile.robomp`; the pi-base stage remains the fork's runtime base.
+      - tsconfig references, `Cargo.toml` explicit workspace members, rust toolchain/format config, and `bunfig.toml` test path exclusions stay usable with the fork's trimmed tree.
+      ## Entry points
+      - package.json:workspaces.catalog
+      - Dockerfile:pi-base
+      - Cargo.toml:workspace.members
+      - bunfig.toml:test.pathIgnorePatterns
+      ## Conflict notes
+      Keep the fork's Dockerfile comment cleanup; review upstream root-config changes against the fork's trimmed tree before accepting, and never restore references to removed upstream-only files.
+    upstream_behavior: "Upstream's Dockerfile comments still reference Dockerfile.robomp; the fork removes those references while the rest of the listed configs match upstream."
+    invariants:
+      - "Workspace catalog pins and release scripts stay aligned with the fork's packaging pipeline."
+      - "Dockerfile has no Dockerfile.robomp reference and keeps the pi-base stage."
+      - "Root TypeScript, Cargo, rust and bun test configs remain valid for the fork's file set."
+    entry_points:
+      - "package.json:workspaces.catalog"
+      - "Dockerfile:pi-base"
+      - "Cargo.toml:workspace.members"
+      - "bunfig.toml:test.pathIgnorePatterns"
 
   - name: "Command dispatch composition"
     description: "Upstream satellite command arrays spread into the registry; fork deltas stay inline (last-wins) for add-provider/refresh-models/drop/agent/ask"
@@ -1125,6 +2829,32 @@ features:
       - "test/goals/goal-mode-integration.test.ts"
       - "test/keybindings-selector-navigation.test.ts"
       - "test/input-controller-followup-image.test.ts"
+    implementation: |
+      ## Intent
+      Compose slash commands from upstream satellite arrays plus inline fork deltas so mode-attachment and plan commands stay last-wins.
+      ## Upstream behavior changed
+      Upstream only spreads satellite arrays into `BUILTIN_SLASH_COMMAND_REGISTRY`; it lacks the fork's inline `add-provider`/`refresh-models`/`drop`/`agent`/`ask` commands and `/plan run|list|load` subcommands.
+      ## Invariants
+      - `builtin-registry.ts` spreads satellite arrays first, then inline fork commands (upstream `debug` filtered out); `builtin-modes.ts` dispatches `/plan run|list|load` via `parseSubcommand` with saved-plan autocomplete from `listSavedPlans`.
+      - `event-controller.ts` forwards `finalPlanFilePath` on approval, dispatches `resolve`→`plan_approval` apply results, and routes `ask_followup_question.selectedMode` to `handleSwitchModeTool`.
+      - `extension-list.ts` keeps grouping axes (`dir/tag/repo/author`) plus injected `isProviderEnabled`/`onGroupToggle` wiring.
+      ## Entry points
+      - packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY
+      - packages/coding-agent/src/slash-commands/builtin-modes.ts:BUILTIN_MODE_SLASH_COMMANDS
+      - packages/coding-agent/src/modes/controllers/event-controller.ts:EventController
+      - packages/tui/src/overlays/extensions/extension-list.ts:ExtensionList
+      ## Conflict notes
+      Keep the fork's inline command definitions over duplicate upstream satellite entries, and preserve `finalPlanFilePath` forwarding in approval dispatch.
+    upstream_behavior: "Upstream spreads satellite command arrays into the registry without the fork's inline mode-command deltas, plan subcommands, or approval-dispatch forwarding."
+    invariants:
+      - "Satellite arrays are spread first and fork inline commands win last-wins, with upstream debug filtered out."
+      - "/plan run|list|load dispatch through parseSubcommand and complete saved plan names from listSavedPlans."
+      - "Approval dispatch forwards finalPlanFilePath, resolve/plan_approval apply calls handlePlanApproval, and ask_followup_question.selectedMode calls handleSwitchModeTool."
+    entry_points:
+      - "packages/coding-agent/src/slash-commands/builtin-registry.ts:BUILTIN_SLASH_COMMAND_REGISTRY"
+      - "packages/coding-agent/src/slash-commands/builtin-modes.ts:BUILTIN_MODE_SLASH_COMMANDS"
+      - "packages/coding-agent/src/modes/controllers/event-controller.ts:EventController"
+      - "packages/tui/src/overlays/extensions/extension-list.ts:ExtensionList"
   - name: "Forklift harness"
     description: "Project registry and install lock consumed by the forklift sync harness; registry.yaml is rewritten by forklift render. The doctor/init/maintain skills are the agent-facing entry points installed by forklift install"
     owned_paths:
@@ -1140,6 +2870,36 @@ features:
       - ".omp/commands/forklift-rebuild.md"
       - ".omp/commands/forklift.md"
       - "AGENT.md"
+    implementation: |
+      ## Intent
+      Track the forklift-managed harness: registry, lock and rendered agent-facing skills/commands that make sync, audit and rebase decisions reproducible.
+      ## Upstream behavior changed
+      Upstream has no forklift registration/render/doctor harness, so a rebase can silently drop fork-owned paths and features without these checks.
+      ## Invariants
+      - .forklift/registry.yaml stays the source of truth; AGENT.md's GENERATED block is regenerated by `forklift render`, not hand-edited.
+      - Installed skills and commands remain the agent entry points for init, doctor, sync and maintain.
+      ## Entry points
+      - .forklift/registry.yaml:features
+      - .forklift/harness.lock:generatedAt
+      - AGENT.md:GENERATED:FORKLIFT_START
+      - .omp/commands/forklift.md:Forklift: maintain this fork
+      - .omp/skills/forklift-doctor/SKILL.md:forklift-doctor
+      ## Conflict notes
+      Keep the fork's registry and rendered artifacts; take upstream code changes but never let a rebase overwrite these with upstream copies.
+    upstream_behavior: "Upstream has no forklift registry, doctor checks or rendered sync skills to preserve fork ownership across rebases."
+    invariants:
+      - "registry.yaml remains authoritative and AGENT.md's generated block comes from forklift render"
+      - "harness.lock and expected_fork_commit_count reflect the last verified rebuild/rebase"
+      - "doctor gates stay in force: checks 1-4 and 8 before sync, 5-6 before rebaselining"
+      - "installed init, doctor, sync and maintain skills/commands remain available"
+    entry_points:
+      - ".forklift/registry.yaml:features"
+      - ".forklift/registry.yaml:harness"
+      - ".forklift/harness.lock:generatedAt"
+      - "AGENT.md:GENERATED:FORKLIFT_START"
+      - ".omp/commands/forklift.md:Forklift: maintain this fork"
+      - ".omp/skills/forklift-doctor/SKILL.md:forklift-doctor"
+      - ".omp/skills/sync-upstream/SKILL.md:Sync Upstream (owp ← omp)"
 
 # Intentional divergences — files that upstream owns and we always take upstream for.
   - name: "OWP fork test suite"
@@ -1199,6 +2959,30 @@ features:
       - path: "packages/coding-agent/test/vibe/vibe-runtime.test.ts"
         upstream_removed_in: "c6f3eff8c4"
         note: "upstream deleted this test after the fork's merge-base; the fork keeps its own suite entry until it migrates to upstream's layout"
+    implementation: |
+      ## Intent
+      Keep the fork's replacement test tree under packages/coding-agent/test because upstream deliberately removed its test directory and the fork's behaviors need their own contract tests.
+      ## Upstream behavior changed
+      Upstream deleted packages/coding-agent/test (ec38f61298), so these files are fork replacements/additions rather than stale copies that a sync can overwrite.
+      ## Invariants
+      - The fork test files stay present across sync; an upstream-restored test tree must not displace them.
+      - settings-provenance.test.ts keeps pinning override > project > global > default precedence and project-layer clearing.
+      - tools/index.test.ts keeps asserting createTools' roster including the always-available switch_mode tool.
+      - Ask/debug/plan mode, provider discovery, web-search engine and session-directory-event tests keep exercising fork wiring.
+      ## Entry points
+      - packages/coding-agent/test/settings-provenance.test.ts:settings provenance & layering
+      - packages/coding-agent/test/tools/index.test.ts:createTools
+      ## Conflict notes
+      Keep fork tests and drop upstream-restored colliding test files; port upstream test fixes into the fork files instead of replacing them.
+    upstream_behavior: "Upstream removed its coding-agent test directory, leaving the fork's test tree as the only coverage for its modes, discovery, search and settings behavior."
+    invariants:
+      - "fork test files survive sync and are not replaced by upstream's deleted test tree"
+      - "settings provenance precedence and project-layer clearing stay asserted"
+      - "createTools roster assertions keep switch_mode available"
+    entry_points:
+      - "packages/coding-agent/test/settings-provenance.test.ts:settings provenance & layering"
+      - "packages/coding-agent/test/tools/index.test.ts:createTools"
+    test_command: "bun test packages/coding-agent/test/settings-provenance.test.ts packages/coding-agent/test/tools/index.test.ts"
   - name: "OWP robomp web bundle"
     description: "The robomp web bundle the fork keeps and refreshes - upstream's robomp app is otherwise absent from the fork"
     owned_paths:
@@ -1207,6 +2991,28 @@ features:
       - "python/robomp/src/static/index.html"
     coverage_exempt: "bundled web assets - a build artifact, not testable behavior"
     liveness_exempt: "web bundle assets are served by path, not imported"
+    implementation: |
+      ## Intent
+      Keep the built robomp SPA assets the fork serves and refreshes; upstream's robomp app is otherwise absent from the fork.
+      ## Upstream behavior changed
+      Upstream has no corresponding static bundle in this tree; the fork's hashed JS/CSS and index.html are served by path, not imported.
+      ## Invariants
+      - index.html references the exact hashed assets index-BCntletT.js and style-B9LxyhOi.css.
+      - The robomp-config node and __ROBOMP_CONFIG__ sentinel remain for server-side injection; theme bootstrap reads omp-robomp-theme.
+      ## Entry points
+      - python/robomp/src/static/index.html:robomp-config
+      - python/robomp/src/static/index.html:omp-robomp-theme
+      - python/robomp/src/static/assets/index-BCntletT.js:robomp-config
+      ## Conflict notes
+      Keep the fork's static assets and index.html on rebase; upstream has nothing to merge here, so deletion of these paths is feature loss.
+    upstream_behavior: "Upstream has no robomp web bundle in this tree; the fork keeps and refreshes its own hashed static assets."
+    invariants:
+      - "index.html keeps the hashed asset URLs and the robomp-config script node with the __ROBOMP_CONFIG__ placeholder."
+      - "The bundled JS reads that node for replay config and the inline bootstrap reads/writes the omp-robomp-theme storage key."
+    entry_points:
+      - "python/robomp/src/static/index.html:robomp-config"
+      - "python/robomp/src/static/index.html:omp-robomp-theme"
+      - "python/robomp/src/static/assets/index-BCntletT.js:robomp-config"
 
 divergences:
   - path: "packages/*/CHANGELOG.md"

@@ -83,9 +83,9 @@ bun "$FORKLIFT/bin/forklift" render --registry .forklift/registry.yaml
 bun "$FORKLIFT/bin/forklift" install
 ```
 
-`forklift render` (default template `templates/SKILL.md.tmpl`) writes `sync-upstream/SKILL.md` into every adapter skills directory that already exists from step 2's scan; if none exists yet, create the directory this fork's agents use (e.g. `.omp/skills`) and re-render - until then the output is staged at `.forklift/SKILL.md`. `forklift install` then stamps the static skills into the same adapter directories, installs the sync command, and writes `.forklift/harness.lock`, which doctor check 7 requires.
+`forklift render` (default template `templates/SKILL.md.tmpl`) writes `sync-upstream/SKILL.md` into every adapter skills directory that already exists from step 2's scan; if none exists yet, create the adapter skills directory this fork uses (e.g. `.agents/skills`) and re-render - until then the output is staged at `.forklift/SKILL.md`. `forklift install` then stamps the static skills into the same adapter directories, installs the sync command, and writes `.forklift/harness.lock`, which doctor check 7 requires.
 
-Run `forklift doctor` checks 1-8 (skill in `$FORKLIFT/skills/forklift-doctor/SKILL.md`) and fix every finding before the first sync.
+Run `forklift doctor` checks 1-10 (skill in `$FORKLIFT/skills/forklift-doctor/SKILL.md`) and fix every finding before the first sync.
 
 ## 4. Host role - document the layout
 

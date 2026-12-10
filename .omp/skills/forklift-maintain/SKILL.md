@@ -99,6 +99,22 @@ forklift doctor
 registered), and — if it touches a shared file — the fork's symbol is registered under
 `owned_symbols`. A feature that survives a rebase by luck will not survive twice.
 
+## Backfill implementation semantics
+
+`owned_paths` says *which files*; the optional semantics fields say *what the feature does and
+why*, which is what a rebase actually needs. `forklift semantics` lists every active feature that
+lacks them and prints a YAML scaffold:
+
+```bash
+forklift semantics                                # worklist + scaffolds; exit 1 while anything is missing
+forklift semantics --accept /tmp/semantics.yaml    # write the fields and re-render
+forklift doctor --check 3                         # advisory line, never a hard gate
+```
+
+Write the *why a rebase needs*, not a restatement of the file list: what upstream does, what the
+fork changes, and which behavior must survive a conflict resolution. `forklift register` prints a
+`NOTE:` when a path lands under a feature that has none.
+
 ## Advisory sentences
 
 The rules file and the checklist extension carry short judgment text into the agent's own context (`harness.rules_advisory`, `harness.extension_advisory`). A sentence earns its place only if it states a decision the code cannot:
@@ -142,7 +158,7 @@ custom runner). It is the same sequence the flag executes:
 git rev-list --count <upstream>/<branch>..<fork>/<branch>   # actual BEFORE the rebaseline: N
 # set expected_fork_commit_count to N+1 (the rebaseline commit itself), render, commit once
 forklift render && forklift install && git add -A .forklift/registry.yaml AGENT.md <fork_doc>
-git commit -m "chore(owp): rebaseline the fork commit count to N+1"
+git commit -m "chore(<fork-short>): rebaseline the fork commit count to N+1"
 # then amend once to refresh Total, or make Total the render of a NEW commit
 forklift render --registry .forklift/registry.yaml
 git add <fork_doc> && git commit --amend --no-edit
