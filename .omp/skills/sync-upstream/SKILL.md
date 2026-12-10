@@ -376,7 +376,7 @@ These are owp-owned files. Conflicts here prefer ours unless upstream's change i
 | OWP utils package |  |
 | OWP catalog package | `packages/catalog/src/compat/rules.json`, `packages/catalog/src/models.json`, `packages/catalog/src/compat/rules/classes/anthropic.kdl`, `packages/catalog/test/build.test.ts`, `packages/catalog/test/generated-policies.test.ts`, `packages/catalog/test/synthetic-provider.test.ts`, `packages/catalog/test/yolo-auto-provider.test.ts` |
 | OWP Rust crates | `crates/pi-natives/src/shell.rs`, `crates/pi-shell/src/lib.rs`, `crates/vendor/brush-core/src/keywords.rs`, `crates/vendor/brush-core/src/lib.rs`, `crates/vendor/brush-core/src/shell.rs` |
-| Shell host-command seam (tool commands) | `crates/pi-natives/src/shell/commands.rs`, `crates/pi-shell/src/host.rs`, `crates/pi-shell/src/shell.rs`, `crates/shell/tests/shell_names.rs`, `crates/shell/tests/host_commands.rs`, `crates/vendor/brush-core/src/host_commands.rs`, `crates/vendor/brush-core/src/shell/builder.rs`, `crates/vendor/brush-core/src/shell/builtin_registry.rs` |
+| Shell host-command seam (tool commands) | `crates/pi-natives/src/shell/commands.rs`, `crates/pi-shell/src/host.rs`, `crates/pi-shell/src/shell.rs`, `crates/shell/tests/shell_names.rs`, `crates/vendor/brush-core/src/host_commands.rs`, `crates/vendor/brush-core/src/shell/builder.rs`, `crates/vendor/brush-core/src/shell/builtin_registry.rs` |
 | OWP scripts | `scripts/eval-bench-runs.ts`, `scripts/session-stats/README.md` |
 | OWP Python RPC | `python/robomp/LICENSE`, `python/robomp/docs/pr-review-handoff.md`, `python/robomp/src/issue_index.py`, `python/robomp/src/prompts/followup_release.md`, `python/robomp/src/prompts/kickoff_pr_review.md`, `python/robomp/src/prompts/kickoff_release.md`, `python/robomp/src/prompts/review_completion_reminder.md`, `python/robomp/src/prompts/system_append_pr_review.md`, `python/robomp/src/prompts/system_append_release.md`, `python/robomp/src/static/assets/index-BCntletT.js`, `python/robomp/src/static/assets/style-B9LxyhOi.css`, `python/robomp/src/static/index.html`, `python/robomp/tests/test_git_ops.py`, `python/robomp/tests/test_issue_index.py`, `python/robomp/tests/test_queue_dispatch.py`, `python/robomp/tests/test_retry.py`, `python/robomp/tests/test_status_contract.py`, `python/robomp/tests/test_tasks.py`, `python/robomp/tests/test_tasks_release.py`, `python/robomp/web/index.html`, `python/robomp/web/package.json`, `python/robomp/web/scripts/verify-cards.ts`, `python/robomp/web/scripts/verify-live.ts`, `python/robomp/web/src/App.tsx`, `python/robomp/web/src/api.ts`, `python/robomp/web/src/components/Browse.tsx`, `python/robomp/web/src/components/Events.tsx`, `python/robomp/web/src/components/GlassCard.tsx`, `python/robomp/web/src/components/IssueCard.tsx`, `python/robomp/web/src/components/IssueLink.tsx`, `python/robomp/web/src/components/LifecycleStepper.tsx`, `python/robomp/web/src/components/Logs.tsx`, `python/robomp/web/src/components/Pill.tsx`, `python/robomp/web/src/components/Pipeline.tsx`, `python/robomp/web/src/components/Releases.tsx`, `python/robomp/web/src/components/ThemeToggle.tsx`, `python/robomp/web/src/components/Trigger.tsx`, `python/robomp/web/src/components/shell/Rail.tsx`, `python/robomp/web/src/components/shell/Shell.tsx`, `python/robomp/web/src/components/shell/TopBar.tsx`, `python/robomp/web/src/components/shell/Vitals.tsx`, `python/robomp/web/src/components/views/Activity.tsx`, `python/robomp/web/src/components/views/Operations.tsx`, `python/robomp/web/src/components/views/Triage.tsx`, `python/robomp/web/src/config.ts`, `python/robomp/web/src/env.d.ts`, `python/robomp/web/src/format.ts`, `python/robomp/web/src/main.tsx`, `python/robomp/web/src/state.ts`, `python/robomp/web/src/styles/index.css`, `python/robomp/web/src/theme.ts`, `python/robomp/web/src/types.ts`, `python/robomp/web/src/view.ts`, `python/robomp/web/src/work-items.contract.test.ts`, `python/robomp/web/src/work-items.test.ts`, `python/robomp/web/src/work-items.ts`, `python/robomp/web/test/fixtures/status-contract.json`, `python/robomp/web/tsconfig.json`, `python/robomp/web/vite.config.ts` |
 | OWP documentation | `docs/ask_session.md`, `docs/bugs/ask-mode-switch-tool-missing.md`, `docs/bugs/bytecode-childprocess-binding.md`, `docs/bugs/debug-mode-lifecycle.md`, `docs/bugs/edit-tool-session-gaps.md`, `docs/bugs/explore-subagent-connection-error.md`, `docs/bugs/plan-mode-resolve-bug.md`, `docs/debug_session.md`, `docs/maintaining-owp-fork.md`, `docs/mode-registry-future-architecture.md`, `docs/notebook-tool-runtime.md`, `docs/web-native-feasibility.md` |
@@ -2110,6 +2110,7 @@ The engine capability the bash command transport needs: a tool command resolves 
   - `crates/pi-shell/src/host.rs:HostCommand`
   - `crates/pi-shell/src/shell.rs:ShellExecuteOptions`
   - `crates/pi-natives/src/shell/commands.rs:ShellCommands`
+- **Test command:** `cargo test -p omp-shell --test shell_names`
 
 ## Intent
 Give the fork brush-core shell a host-command table so a tool command resolves in-process to a JS handler instead of a PATH binary or builtin.
@@ -2431,47 +2432,6 @@ owns inside shared files.
 | tags | — | Fork graft (auto-derived from live diff) |
 | group | — | Fork graft (auto-derived from live diff) |
 
-### settings-list.ts (packages/tui/src/components/settings-list.ts)
-
-| Feature | Symbol | Location | Description |
-|---------|--------|----------|-------------|
-| defaultLayerBadge | — | Fork graft (auto-derived from live diff) |
-| item | — | Fork graft (auto-derived from live diff) |
-| hasAnyLayer | — | Fork graft (auto-derived from live diff) |
-| badgeWidth | — | Fork graft (auto-derived from live diff) |
-| badge | — | Fork graft (auto-derived from live diff) |
-| layer | — | Fork graft (auto-derived from live diff) |
-| valueMaxWidth | — | Fork graft (auto-derived from live diff) |
-
-### extension-list.ts (packages/tui/src/overlays/extensions/extension-list.ts)
-
-| Feature | Symbol | Location | Description |
-|---------|--------|----------|-------------|
-| order | — | Fork graft (auto-derived from live diff) |
-| nextIdx | — | Fork graft (auto-derived from live diff) |
-| item | — | Fork graft (auto-derived from live diff) |
-| getListItemSearchText | — | Fork graft (auto-derived from live diff) |
-| startIdx | — | Fork graft (auto-derived from live diff) |
-| endIdx | — | Fork graft (auto-derived from live diff) |
-| rowWidth | — | Fork graft (auto-derived from live diff) |
-| listItem | — | Fork graft (auto-derived from live diff) |
-
-### settings-selector.ts (packages/tui/src/overlays/settings-selector.ts)
-
-| Feature | Symbol | Location | Description |
-|---------|--------|----------|-------------|
-| selected | — | Fork graft (auto-derived from live diff) |
-| def | — | Fork graft (auto-derived from live diff) |
-
-### segments.ts (packages/tui/src/status-line/segments.ts)
-
-| Feature | Symbol | Location | Description |
-|---------|--------|----------|-------------|
-| ask | — | Fork graft (auto-derived from live diff) |
-| content | — | Fork graft (auto-derived from live diff) |
-| debug | — | Fork graft (auto-derived from live diff) |
-| pauseSuffix | — | Fork graft (auto-derived from live diff) |
-
 ### utils.ts (packages/tui/src/utils.ts)
 
 | Feature | Symbol | Location | Description |
@@ -2654,6 +2614,16 @@ These omp files exist but owp intentionally doesn't override them. Always take u
 - `Dockerfile.robomp` — Fork removes upstream robomp Docker builder.
 - `Dockerfile.robomp.dockerignore` — Fork removes upstream robomp Docker builder context.
 - `packages/hashline/` — Upstream nativized hashline into crates/pi-edit (18.2.x) and dropped the JS package; the fork adopted the native engine and retired its JS pipeline (2026-09-21).
+- `.cargo/config.toml` — Fork pins trim-paths off: the pinned Rust nightly cannot compile with it.
+- `crates/shell/tests/host_commands.rs` — Intentionally deleted with the fork's pre-rebuild host-command seam; the rebuilt shell dispatches host commands through its own path, so the upstream test no longer applies.
+- `packages/utils/src/regex/jit.ts` — Fork repair: formatter/type fix in the regex JIT wrapper.
+- `packages/utils/src/sqlite.ts` — Fork fix: only retry on a missing-schema SQLite error instead of every open failure.
+- `crates/shell/src/bash/vm/proc.rs` — Fork repair: has_work is no longer const so runtime state can gate it.
+- `packages/browser-relay/extension/foreign-frames.ts` — Fork keeps local Chrome type declarations for the relay extension.
+- `packages/coding-agent/scripts/resedit.d.ts` — Ambient types for resedit, which is not installed in the fork's dependency tree.
+- `packages/tui/src/theme.ts` — Compatibility barrel re-exporting ./theme/index for pre-rebuild callers.
+- `packages/tui/test/text/corpus-text.test.ts` — Fork typing fix: readonly tuple handling in the corpus test.
+- `packages/utils/src/stderr-guard.ts` — Fork module restored after the rebase dropped it.
 
 > **WARNING:** The divergence list exists because these files are considered upstream-owned. If you add an owp feature that modifies one of these files, the feature will be silently lost on the next sync (the decision tree will "prefer upstream"). You must either:
 > 1. Move the feature out of these files, or

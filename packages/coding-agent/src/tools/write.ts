@@ -32,7 +32,13 @@ import {
 import { assertNotHeldOpen } from "@oh-my-pi/pi-utils/held-file";
 import { readSnapshot } from "../commit/selective/journal";
 import { detectLineEnding, normalizeToLF, restoreLineEndings } from "../edit/normalize";
-import { InternalUrlRouter, sessionResolveContext, sessionWriteContext } from "../internal-urls";
+import {
+	InternalUrlRouter,
+	LocalProtocolHandler,
+	resolveLocalRoot,
+	sessionResolveContext,
+	sessionWriteContext,
+} from "../internal-urls";
 import { createLspWritethrough, type WritethroughCallback, writethroughNoop } from "../lsp";
 import { getLspBatchRequest } from "../lsp/batch";
 import { DeferredDiagnostics } from "../lsp/deferred-diagnostics";
@@ -46,7 +52,9 @@ import {
 	cfgOperatorLspSources,
 } from "../lsp/settings";
 import writeDescription from "../prompts/tools/write.md" with { type: "text" };
-import type { ToolSession } from "../sdk";
+import writeDeviceOnlyDescription from "../prompts/tools/write-device-only.md" with { type: "text" };
+import writeDeviceOnlyRefusal from "../prompts/tools/write-device-only-refusal.md" with { type: "text" };
+import type { ToolSession } from "./index";
 import { shortenPath } from "../utils/render-utils";
 import { routeWriteThroughBridge, shouldRouteWriteThroughBridge } from "./acp-bridge";
 import { truncateForPrompt } from "./approval";
@@ -62,7 +70,7 @@ import { unwrapHashlineHeaderPath } from "./hashline-header-path";
 import { outputMeta } from "./output-meta";
 import { hasColumnTruncationClause, isColumnTruncationNotice } from "./output-meta-format";
 import { formatPathRelativeToCwd, probeLiteralPathExists, resolveToCwd, specialFileKind } from "./path-utils";
-import { enforcePlanModeWrite, resolvePlanPath } from "./plan-mode-guard";
+import { enforcePlanModeWrite, resolvePlanPath, targetsLocalSandbox } from "./plan-mode-guard";
 import { decodeUtf8Text } from "./read-format";
 import { routeReadThroughBridge } from "./read-summary";
 import {
@@ -82,17 +90,50 @@ import { maybeWriteSnapshotHeader, stripWriteContent } from "./write-content";
 const EXECUTABLE_NOTICE = "[Notice: Made executable via chmod +x]";
 const STRIPPED_NOTE = "Note: auto-stripped hashline display prefixes from content before writing.";
 const URI_LIKE_WRITE_PATH_RE = /^([a-z][a-z0-9+.-]*):\/{1,2}(.*)$/i;
+const MISSING_DELIMITER_RE = /^([a-z][a-z0-9+.-]*)\/+(.*)$/i;
 /** Bytes read per step while looking for a first line break past the binary sniff window. */
 const LINE_BREAK_SCAN_BYTES = 64 * 1024;
+
+/** True when `typo` is exactly one insertion, deletion, substitution, or adjacent swap away from `word`. */
+function isOneEditAway(typo: string, word: string): boolean {
+	if (typo === word || Math.abs(typo.length - word.length) > 1) return false;
+	let common = 0;
+	while (common < typo.length && common < word.length && typo[common] === word[common]) common++;
+	const a = typo.slice(common);
+	const b = word.slice(common);
+	if (a.slice(1) === b.slice(1) || a.slice(1) === b || a === b.slice(1)) return true;
+	return a.length >= 2 && a[0] === b[1] && a[1] === b[0] && a.slice(2) === b.slice(2);
+}
 
 /** Reject an unknown `scheme://` target (issue #6123) instead of creating a literal file by that name. */
 function assertWriteTargetAddressable(target: string, router: InternalUrlRouter): void {
 	const trimmed = target.trim();
 	if (path.win32.isAbsolute(trimmed) || router.canHandle(trimmed)) return;
+
+	// Tool-device transports get typo recovery: a bare `<device>/x` or a near-miss
+	// scheme is a mistyped dispatch, never an intended filesystem path.
+	const deviceSchemes: string[] = [];
+	for (const [scheme, spec] of router.specs()) {
+		if (spec.write?.scope === "device") deviceSchemes.push(scheme);
+	}
+
+	const missingDelimiter = trimmed.match(MISSING_DELIMITER_RE);
+	if (missingDelimiter && deviceSchemes.includes(missingDelimiter[1]!.toLowerCase())) {
+		throw new ToolError(
+			`Unknown URI-like write target '${trimmed}'. Did you mean '${missingDelimiter[1]!.toLowerCase()}://${missingDelimiter[2]}'? Prefix the path with './' to write it as a filesystem path.`,
+		);
+	}
+
 	const uriLike = trimmed.match(URI_LIKE_WRITE_PATH_RE);
 	if (!uriLike) return;
+
 	const scheme = uriLike[1]!.toLowerCase();
-	const suggestion = router.spec(scheme) ? ` Did you mean '${scheme}://${uriLike[2]}'?` : "";
+	const canonicalScheme = router.spec(scheme) ? scheme : deviceSchemes.find(device => isOneEditAway(scheme, device));
+	const suggestion = canonicalScheme
+		? ` Did you mean '${canonicalScheme}://${uriLike[2]}'?`
+		: deviceSchemes.length > 0
+			? ` Tool devices use '${deviceSchemes[0]}://<tool>'.`
+			: "";
 	throw new ToolError(
 		`Unknown URI-like write target '${trimmed}'.${suggestion} Prefix the path with './' to write it as a filesystem path.`,
 	);
@@ -342,6 +383,17 @@ async function statIfExists(absolutePath: string) {
 	}
 }
 
+/**
+ * On-disk form of `local://<name>`, resolved the way the write itself resolves
+ * it (session context, then process override, then main session) and shortened
+ * to `~` so a refusal does not carry the home directory into transcripts;
+ * undefined when `local://` has no root for this session.
+ */
+function localFileDiskPathHint(session: ToolSession): string | undefined {
+	const options = LocalProtocolHandler.resolveOptions(sessionResolveContext(session));
+	return options ? shortenPath(path.join(resolveLocalRoot(options), "<name>")) : undefined;
+}
+
 function normalizeArchiveWriteSubPath(rawPath: string): string {
 	const normalized = rawPath.replace(/\\/g, "/");
 	if (normalized.endsWith("/")) throw new ToolError("Archive write path must target a file, not a directory");
@@ -432,8 +484,11 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 	}
 	readonly label = "Write";
 	get description(): string {
+		const deviceOnly = this.session.deviceOnlyWrite === true && this.session.pendingFullWriteDescription !== true;
 		// The archive/SQLite target grammar lives in `help://read/sources`; inline it when that doc is unreachable.
-		return prompt.render(writeDescription, { readActive: docTopicsReadable(this.session) });
+		return prompt.render(deviceOnly ? writeDeviceOnlyDescription : writeDescription, {
+			readActive: docTopicsReadable(this.session),
+		});
 	}
 	readonly parameters = writeSchema;
 	readonly strict = true;
@@ -634,6 +689,25 @@ export class WriteTool implements AgentTool<typeof writeSchema, WriteToolDetails
 			policy?.scope === "coordination" ||
 			policy?.scope === "reply" ||
 			(target !== undefined && policy?.cancels?.(target.url) === true);
+		// A device-only session grants `write` purely as the xd:// transport (see
+		// createTools): device dispatches, file-free writes, and the session's
+		// local:// sandbox proceed; every other target is rejected before any
+		// handler, guard, conflict resolver, or bridge sees it.
+		if (
+			this.session.deviceOnlyWrite === true &&
+			policy?.scope !== "device" &&
+			!touchesNoFiles &&
+			!(await targetsLocalSandbox(this.session, path, signal))
+		) {
+			// A device-only session with `yield` active is the read-only subagent
+			// shape: the rejection must name the channel that does work (#14308).
+			throw new ToolError(
+				prompt.render(writeDeviceOnlyRefusal, {
+					diskPath: localFileDiskPathHint(this.session),
+					canYield: this.session.isToolActive?.("yield") === true,
+				}),
+			);
+		}
 		const emitWriteProgress = (byteLength: number, displayPath: string, resolvedPath?: string) =>
 			onUpdate?.({
 				content: [{ type: "text", text: `Writing ${byteLength} bytes to ${shortenPath(displayPath)}...` }],

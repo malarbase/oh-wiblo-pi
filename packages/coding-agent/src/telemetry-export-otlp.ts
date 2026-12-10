@@ -22,15 +22,7 @@ import type {
 	ToolStatus,
 } from "@oh-my-pi/pi-agent-core";
 import { $otelEnv, logger, postmortem, untilAborted, withOmpOtelEnv } from "@oh-my-pi/pi-utils";
-import {
-	type Attributes,
-	type Counter,
-	context,
-	type Histogram,
-	type Meter,
-	metrics,
-	trace,
-} from "@opentelemetry/api";
+import { type Attributes, type Counter, context, type Histogram, type Meter, metrics, trace } from "@opentelemetry/api";
 import { logs, type AnyValueMap, type Logger as OtelLogger, SeverityNumber } from "@opentelemetry/api-logs";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";

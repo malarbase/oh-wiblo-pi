@@ -51,8 +51,9 @@ describe("createTools", () => {
 	});
 
 	it("creates all builtin tools by default", async () => {
-		// xd:// mounting (default-on) would move discoverables like lsp and web_search into devices.
-		const names = await toolNames({}, { "tools.xdev": false });
+		// Both default-on transports hide discoverables: xd:// moves them into
+		// devices and the bash command transport mounts them as commands.
+		const names = await toolNames({}, { "tools.xdev": false, "tools.commands": false });
 		for (const name of [
 			"eval",
 			"bash",
@@ -78,7 +79,9 @@ describe("createTools", () => {
 			{},
 			{ "astGrep.enabled": false },
 			["search", "glob", "grep"],
-			["grep", "glob", "switch_mode", "write"],
+			// No device-only xd:// write: that transport is granted only when an
+			// explicit list keeps `read` but omits `write`.
+			["grep", "glob", "switch_mode"],
 		],
 		["lowercases a requested subset", {}, {}, ["Read", "Write"], ["read", "write", "switch_mode"]],
 		["includes hidden tools when requested", {}, {}, ["yield"], ["yield", "switch_mode"]],

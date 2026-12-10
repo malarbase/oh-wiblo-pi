@@ -274,7 +274,9 @@ missing`;
 				new: "omp_kept",
 			});
 			expect(worker.needsSave).toBe(true);
-			expect(await worker.request<unknown>("comment", { target: "omp_kept", text: "omp note", repeatable: true })).toEqual({
+			expect(
+				await worker.request<unknown>("comment", { target: "omp_kept", text: "omp note", repeatable: true }),
+			).toEqual({
 				ea: `0x${edited[0]}`,
 			});
 			const prototype = { target: "omp_kept", decl: "int omp_kept(int a, char *b);" };
@@ -398,7 +400,10 @@ missing`;
 			expect(await connect(`${token}-wrong`, true)).toEqual([]);
 			// An authenticated replacement disconnects when the supervisor reconnects.
 			await connect(token);
-			expect(await worker.request<unknown>("status", {})).toMatchObject({ open: true, idb: path.join(dir, "true.bndb") });
+			expect(await worker.request<unknown>("status", {})).toMatchObject({
+				open: true,
+				idb: path.join(dir, "true.bndb"),
+			});
 			expect(await ompFunctions(worker)).toBe("['omp_saved', 'omp_unsaved']");
 
 			await finish(worker);

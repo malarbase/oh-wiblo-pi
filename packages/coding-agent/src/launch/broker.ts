@@ -391,7 +391,9 @@ function parseDaemonWireRequest(value: unknown): DaemonWireRequest {
 				? undefined
 				: stringArray(source.completionUnsubscribes, "request.completionUnsubscribes"),
 		completionReplays:
-			source.completionReplays === undefined ? undefined : stringArray(source.completionReplays, "request.completionReplays"),
+			source.completionReplays === undefined
+				? undefined
+				: stringArray(source.completionReplays, "request.completionReplays"),
 		completionSubscriptionId:
 			source.completionSubscriptionId === undefined
 				? undefined
@@ -446,7 +448,12 @@ async function hasLiveDaemonProjectPresence(runtimeDir: string): Promise<boolean
 		const presencePath = path.join(clientsDir, entry);
 		try {
 			const decoded: unknown = await Bun.file(presencePath).json();
-			if (typeof decoded !== "object" || decoded === null || !("pid" in decoded) || typeof decoded.pid !== "number") {
+			if (
+				typeof decoded !== "object" ||
+				decoded === null ||
+				!("pid" in decoded) ||
+				typeof decoded.pid !== "number"
+			) {
 				await fs.rm(presencePath, { force: true });
 				continue;
 			}
@@ -516,7 +523,11 @@ async function pruneDeadDaemonRuntimeDirs(currentRuntimeDir: string): Promise<vo
 	}
 }
 
-function renderTerminalOutput(output: string, options: { head: boolean; maxRows: number }, pty: boolean): string[] | undefined {
+function renderTerminalOutput(
+	output: string,
+	options: { head: boolean; maxRows: number },
+	pty: boolean,
+): string[] | undefined {
 	if (!output) return [];
 	const maxRows = Math.max(1, Math.floor(options.maxRows));
 	try {

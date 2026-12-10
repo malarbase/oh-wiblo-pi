@@ -653,7 +653,9 @@ document.querySelector("#drop").addEventListener("drop", event => {
 		await withTab(html, async ({ run, invoke }) => {
 			const call = async (method: string, ...args: unknown[]) =>
 				valueFrom<unknown>(await invoke({ action: "call", chain: [{ method, args }] }));
-			expect(await run<unknown>(`return await tab.click("#covered").then(() => "clicked", error => error.message);`)).toBe(
+			expect(
+				await run<unknown>(`return await tab.click("#covered").then(() => "clicked", error => error.message);`),
+			).toBe(
 				'tab.click("#covered") blocked: covered by <div#overlay>; pass { waitUnobscured: ms } to wait for it to clear',
 			);
 			await call("evaluate", "document.querySelector('#overlay').remove()");
@@ -1459,7 +1461,12 @@ return {
   calls: await tab.evaluate(() => window.calls),
   made: await tab.evaluate(() => window.made),
 };`;
-		expect(await runInTab<unknown>(accessorHtml, code)).toEqual({ customized: true, values: ["3", "7"], calls: [], made: 1 });
+		expect(await runInTab<unknown>(accessorHtml, code)).toEqual({
+			customized: true,
+			values: ["3", "7"],
+			calls: [],
+			made: 1,
+		});
 	}, 30_000);
 
 	// Backgrounded headless tabs deliver no animation frames, which stalls every Puppeteer `Locator` precondition

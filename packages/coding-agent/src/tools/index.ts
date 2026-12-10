@@ -232,9 +232,6 @@ export interface ToolSession extends RegistryToolSession {
 	pendingFullWriteDescription?: boolean;
 	/** `xd://` presentation state backed by {@link toolRegistry}. */
 	xdev?: XdevState;
-	/** Session starts with a prewalk hand-off armed. Keeps `todo` in yield-gated
-	 *  (subagent) registries: the prewalk plan nudge + todo gate need it. */
-	prewalkArmed?: boolean;
 	/** Look up an enabled tool through the eval bridge's normal permission pipeline. */
 	getEvalBridgeToolNames?: () => readonly string[];
 	/** Ask mode state (if active). Read by in-tool ask-mode guards (mirrors plan-mode-guard). */
@@ -479,7 +476,7 @@ export async function resolveBuiltinToolPlan(session: ToolSession, toolNames?: s
 		if (name === "debug") return cfgDebugEnabled.get(session.settings);
 		if (name === "ida") return cfgIdaAvailable.get(session.settings);
 		if (name === "todo")
-			return (!includeYield || session.prewalkArmed === true) && cfgTodoEnabled.get(session.settings);
+			return session.prewalkOwnsTodo === true || (!includeYield && cfgTodoEnabled.get(session.settings));
 		if (name === "glob") return cfgGlobEnabled.get(session.settings);
 		if (name === "grep") return cfgGrepEnabled.get(session.settings);
 		if (name === "find") return isFindEnabled(session);

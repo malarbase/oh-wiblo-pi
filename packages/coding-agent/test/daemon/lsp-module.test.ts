@@ -192,7 +192,9 @@ describe("daemon lsp module", () => {
 		const second = await connect(client, server, { reservation: await acquireIdle(client, server) });
 		// No second initialize reaches the server.
 		expect(await second.initialize()).toEqual(firstInit);
-		expect(await second.request<{ value: string }>("fake/echo", { value: "second" }, 50)).toEqual({ value: "second" });
+		expect(await second.request<{ value: string }>("fake/echo", { value: "second" }, 50)).toEqual({
+			value: "second",
+		});
 		// Release the departed session's held request, then wait until the server answered it.
 		second.notify("fake/release", {});
 		await second.request("fake/drain", {});

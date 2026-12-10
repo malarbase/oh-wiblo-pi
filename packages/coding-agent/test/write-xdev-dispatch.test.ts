@@ -63,9 +63,14 @@ function toolCard(
 	name: string,
 	args: Record<string, unknown>,
 	result?: Parameters<ToolCall["updateResult"]>[0],
-	options: { argsComplete?: boolean; executionStarted?: boolean; renderContext?: Readonly<Record<string, unknown>> } = {},
+	options: {
+		argsComplete?: boolean;
+		executionStarted?: boolean;
+		renderContext?: Readonly<Record<string, unknown>>;
+		label?: string;
+	} = {},
 ): ToolCall {
-	const call = new ToolCall({ id: `xd-${name}`, name, args });
+	const call = new ToolCall({ id: `xd-${name}`, name, label: options.label, args });
 	if (options.renderContext) call.setRenderContext(options.renderContext);
 	if (options.argsComplete) call.setArgsComplete();
 	if (options.executionStarted) call.setExecutionStarted();
@@ -454,10 +459,7 @@ describe("read and write route xd:// device URLs", () => {
 			executionStarted: true,
 			renderContext: mountedRenderContext(xdev),
 		});
-		call.updateResult(
-			{ content: result.content, details: dispatch?.inner, isError: result.isError },
-			false,
-		);
+		call.updateResult({ content: result.content, details: dispatch?.inner, isError: result.isError }, false);
 		const text = rendered(call);
 		expect(text).toContain("GitHub Repo");
 		expect(text).toContain("gh: Not Found (HTTP 404)");
@@ -487,6 +489,9 @@ describe("read and write route xd:// device URLs", () => {
 			argsComplete: true,
 			executionStarted: true,
 			renderContext: mountedRenderContext(xdev),
+			// The live transcript passes the tool's own label; the generic card
+			// otherwise falls back to the bare tool name.
+			label: weatherDevice.label,
 		});
 		call.updateResult({ content: result.content, details: dispatch?.inner }, false);
 		const lines = paintedRows(call);

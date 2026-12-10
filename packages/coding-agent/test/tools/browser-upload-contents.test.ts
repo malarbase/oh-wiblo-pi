@@ -413,7 +413,10 @@ return "done";`,
 			);
 			expect(JSON.stringify(recycled.content)).toContain("reattached to a new worker");
 			expect(
-				await tab.run<string>(`return await tab.evaluate(() => document.querySelector("#direct").files[0].text());`, 15),
+				await tab.run<string>(
+					`return await tab.evaluate(() => document.querySelector("#direct").files[0].text());`,
+					15,
+				),
 			).toBe("outlives its worker");
 		} finally {
 			await tab.close();

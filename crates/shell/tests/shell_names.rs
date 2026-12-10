@@ -15,7 +15,7 @@ fn bash_reserved_words_are_reserved() {
 		"done", "in", "function", "time", "coproc", "{", "}", "!", "[[", "]]",
 	] {
 		assert!(
-			names.iter().any(|name| name == keyword),
+			names.iter().any(|&name| name == keyword),
 			"bash reserved word {keyword:?} is missing; a tool command could shadow it and never run"
 		);
 	}
@@ -28,7 +28,7 @@ fn engine_builtins_are_reserved() {
 	// different branches of default_builtins, so all three must resolve.
 	for builtin in ["cd", "echo", "eval", "export", "read", "set", "trap", "builtin", "declare"] {
 		assert!(
-			names.iter().any(|name| name == builtin),
+			names.iter().any(|&name| name == builtin),
 			"builtin {builtin:?} is missing from the reserved names"
 		);
 	}
@@ -41,7 +41,7 @@ fn pi_inprocess_builtins_are_reserved() {
 	// PATH lookup, so a tool named after one of them could never run.
 	for builtin in ["kill", "jobs", "wait", "true", "false", "basename"] {
 		assert!(
-			names.iter().any(|name| name == builtin),
+			names.iter().any(|&name| name == builtin),
 			"in-process builtin {builtin:?} is missing from the reserved names"
 		);
 	}
@@ -52,7 +52,7 @@ fn self_run_shells_are_reserved() {
 	let names = reserved_command_names();
 	for shell in ["sh", "bash", "zsh"] {
 		assert!(
-			names.iter().any(|name| name == shell),
+			names.iter().any(|&name| name == shell),
 			"shell {shell:?} runs in-engine and must stay reserved"
 		);
 	}
@@ -76,7 +76,7 @@ fn tool_names_the_engine_does_not_resolve_are_not_reserved() {
 		"notebook",
 		"checkpoint",
 	] {
-		assert!(!names.iter().any(|name| name == tool), "tool name {tool:?} must not be reserved");
+		assert!(!names.iter().any(|&name| name == tool), "tool name {tool:?} must not be reserved");
 	}
 }
 
@@ -89,7 +89,7 @@ fn names_the_engine_owns_stay_reserved_even_when_a_tool_shares_them() {
 	// tools top-level instead of mounting them.
 	for name in ["grep", "read", "diff", "cd", "bash"] {
 		assert!(
-			names.iter().any(|n| n == name),
+			names.iter().any(|&n| n == name),
 			"{name:?} is resolved by the engine and must stay reserved"
 		);
 	}

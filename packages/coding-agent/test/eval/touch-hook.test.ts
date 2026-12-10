@@ -66,8 +66,7 @@ async function runHook(
 				const body = pending.subarray(4, end);
 				frames.push({ body, connection, before: fs.readFileSync(target, "utf8") });
 				pending = pending.subarray(end);
-				if (options?.interruptFirst && frames.length === 1)
-					process.kill(pid, "SIGINT"); // Withhold this ACK.
+				if (options?.interruptFirst && frames.length === 1) process.kill(pid, "SIGINT"); // Withhold this ACK.
 				else conn.write(Buffer.from([options?.ack?.(root, body) ?? (frames.length === 1 ? 0 : 1)]));
 			}
 		});

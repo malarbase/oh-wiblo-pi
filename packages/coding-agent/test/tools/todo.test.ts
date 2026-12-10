@@ -461,12 +461,7 @@ describe("todo result card", () => {
 		const rendered = Bun.stripANSI(resultRows(await threePhaseAfterDone(), true, doneArgs));
 		for (const task of ["b1", "b2", "c1", "c2"]) expect(rendered).toContain(task);
 		const lines = rendered.split("\n").filter(line => line.trim() !== "");
-		const inner = lines.slice(1, -1).map(line =>
-			line
-				.replace(/^│/, "")
-				.replace(/│\s*$/, "")
-				.trim(),
-		);
+		const inner = lines.slice(1, -1).map(line => line.replace(/^│/, "").replace(/│\s*$/, "").trim());
 		expect(inner.every(line => line.length > 0)).toBe(true);
 	});
 

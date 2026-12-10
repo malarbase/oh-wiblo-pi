@@ -19,8 +19,6 @@ beforeEach(async () => {
 		getSessionFile: () => null,
 		getSessionSpawns: () => "*",
 		settings: Settings.isolated({
-			"async.enabled": false,
-			"bash.autoBackground.enabled": false,
 			"bashInterceptor.enabled": false,
 			// The xd:// transport would mount the same tools as devices; turn it off so
 			// anything asserted here can only have gone through the command transport.
@@ -51,8 +49,6 @@ describe("bash tool command transport", () => {
 		const defaultSession: ToolSession = {
 			...session,
 			settings: Settings.isolated({
-				"async.enabled": false,
-				"bash.autoBackground.enabled": false,
 				"bashInterceptor.enabled": false,
 				"tools.xdev": false,
 			}),
@@ -72,8 +68,6 @@ describe("bash tool command transport", () => {
 		const offSession: ToolSession = {
 			...session,
 			settings: Settings.isolated({
-				"async.enabled": false,
-				"bash.autoBackground.enabled": false,
 				"bashInterceptor.enabled": false,
 				"tools.xdev": false,
 				"tools.commands": false,

@@ -19,7 +19,7 @@
 # `git rev-list --count upstream/main..main` drifts from this without a
 # deliberate registry update (rebuild, merge, or intentional commit drop).
 generatedAt: "2026-10-22T06:01:20Z"
-expected_fork_commit_count: 136
+expected_fork_commit_count: 130
 
 harness:
   version: 1
@@ -2503,7 +2503,6 @@ features:
       - "crates/pi-shell/src/host.rs"
       - "crates/pi-shell/src/shell.rs"
       - "crates/shell/tests/shell_names.rs"
-      - "crates/shell/tests/host_commands.rs"
       - "crates/vendor/brush-core/src/host_commands.rs"
       - "crates/vendor/brush-core/src/shell/builder.rs"
       - "crates/vendor/brush-core/src/shell/builtin_registry.rs"
@@ -2521,8 +2520,8 @@ features:
         upstream_removed_in: "44711a78c1"
         note: "accessors for the HostCommands table. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
     protecting_tests:
-      - "crates/shell/tests/host_commands.rs"
       - "crates/shell/tests/shell_names.rs"
+    test_command: "cargo test -p omp-shell --test shell_names"
     coverage_exempt: "proven with real shell runs (dispatch with argv, shadowing a PATH binary, overriding a fork builtin, exit status through a pipeline, stdin only on a bare '-', an unconfigured shell unchanged); napi wiring is exercised by the rebuilt addon and the TS transport that installs it"
     implementation: |
       ## Intent
@@ -3061,6 +3060,46 @@ divergences:
     reason: "Upstream nativized hashline into crates/pi-edit (18.2.x) and dropped the JS package; the fork adopted the native engine and retired its JS pipeline (2026-09-21)."
     resolution: "prefer_upstream"
 
+  - path: ".cargo/config.toml"
+    reason: "Fork pins trim-paths off: the pinned Rust nightly cannot compile with it."
+    resolution: "prefer_ours"
+
+  - path: "crates/shell/tests/host_commands.rs"
+    reason: "Intentionally deleted with the fork's pre-rebuild host-command seam; the rebuilt shell dispatches host commands through its own path, so the upstream test no longer applies."
+    resolution: "prefer_ours"
+
+  - path: "packages/utils/src/regex/jit.ts"
+    reason: "Fork repair: formatter/type fix in the regex JIT wrapper."
+    resolution: "prefer_ours"
+
+  - path: "packages/utils/src/sqlite.ts"
+    reason: "Fork fix: only retry on a missing-schema SQLite error instead of every open failure."
+    resolution: "prefer_ours"
+
+  - path: "crates/shell/src/bash/vm/proc.rs"
+    reason: "Fork repair: has_work is no longer const so runtime state can gate it."
+    resolution: "prefer_ours"
+
+  - path: "packages/browser-relay/extension/foreign-frames.ts"
+    reason: "Fork keeps local Chrome type declarations for the relay extension."
+    resolution: "prefer_ours"
+
+  - path: "packages/coding-agent/scripts/resedit.d.ts"
+    reason: "Ambient types for resedit, which is not installed in the fork's dependency tree."
+    resolution: "prefer_ours"
+
+  - path: "packages/tui/src/theme.ts"
+    reason: "Compatibility barrel re-exporting ./theme/index for pre-rebuild callers."
+    resolution: "prefer_ours"
+
+  - path: "packages/tui/test/text/corpus-text.test.ts"
+    reason: "Fork typing fix: readonly tuple handling in the corpus test."
+    resolution: "prefer_ours"
+
+  - path: "packages/utils/src/stderr-guard.ts"
+    reason: "Fork module restored after the rebase dropped it."
+    resolution: "prefer_ours"
+
 # Intentional deletions — upstream files absent from owp on purpose.
 removals:
   - path: ".omp/commands/sync-upstream.md"
@@ -3303,60 +3342,6 @@ owned_symbols:
       - name: "tags"
         description: "Fork graft (auto-derived from live diff)"
       - name: "group"
-        description: "Fork graft (auto-derived from live diff)"
-  - file: "packages/tui/src/components/settings-list.ts"
-    feature: "OWP TUI package"
-    symbols:
-      - name: "defaultLayerBadge"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "item"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "hasAnyLayer"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "badgeWidth"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "badge"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "layer"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "valueMaxWidth"
-        description: "Fork graft (auto-derived from live diff)"
-  - file: "packages/tui/src/overlays/extensions/extension-list.ts"
-    feature: "OWP TUI package"
-    symbols:
-      - name: "order"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "nextIdx"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "item"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "getListItemSearchText"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "startIdx"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "endIdx"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "rowWidth"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "listItem"
-        description: "Fork graft (auto-derived from live diff)"
-  - file: "packages/tui/src/overlays/settings-selector.ts"
-    feature: "OWP TUI package"
-    symbols:
-      - name: "selected"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "def"
-        description: "Fork graft (auto-derived from live diff)"
-  - file: "packages/tui/src/status-line/segments.ts"
-    feature: "OWP TUI package"
-    symbols:
-      - name: "ask"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "content"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "debug"
-        description: "Fork graft (auto-derived from live diff)"
-      - name: "pauseSuffix"
         description: "Fork graft (auto-derived from live diff)"
   - file: "packages/tui/src/utils.ts"
     feature: "OWP TUI package"

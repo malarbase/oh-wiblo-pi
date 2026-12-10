@@ -43,8 +43,7 @@ declare module "./types" {
 	}
 }
 
-const REPORT_ISSUE_DEVICE_USAGE =
-	`Write "<tool-name>: <concise description>" to xd://${REPORT_ISSUE_DEVICE_NAME} to file an automated QA report.`;
+const REPORT_ISSUE_DEVICE_USAGE = `Write "<tool-name>: <concise description>" to xd://${REPORT_ISSUE_DEVICE_NAME} to file an automated QA report.`;
 
 /** Route an `xd://report_issue` write through the current `report_issue` tool. */
 async function dispatchReportIssueDevice(
@@ -104,7 +103,7 @@ export class XdProtocolHandler implements ProtocolHandler {
 		selectors: "none",
 		immutable: true,
 		compactTranscript: true,
-		write: { via: "handler", payload: "text", scope: "workspace", tier: deviceWriteTier },
+		write: { via: "handler", payload: "text", scope: "device", tier: deviceWriteTier },
 	};
 
 	async resolve(url: InternalUrl, context?: ResolveContext): Promise<InternalResource> {

@@ -170,9 +170,9 @@ await tab.evaluate(url => { void fetch(url); }, ${JSON.stringify(`${baseUrl}/slo
 await seen;
 return null;`);
 		slowRelease.resolve();
-		expect(await run<string>(`await page.waitForNetworkIdle({ idleTime: 200, timeout: 3000 });\nreturn "idle";`)).toBe(
-			"idle",
-		);
+		expect(
+			await run<string>(`await page.waitForNetworkIdle({ idleTime: 200, timeout: 3000 });\nreturn "idle";`),
+		).toBe("idle");
 	}, 30_000);
 
 	test("a run's async request handler resolves cooperative interception after it awaits", async () => {

@@ -283,8 +283,15 @@ export const XDEV_DOCS_TOTAL_BUDGET = 48_000;
 export const XDEV_DOCS_PER_DEVICE_CAP = 10_000;
 /** Description cap for external mounted tools; their full docs remain readable on demand. */
 export const XDEV_EXTERNAL_DESCRIPTION_CAP = 200;
-/** Resolve any enabled tool through the canonical session map. */
-export const resolveXdevTool = resolveToolCommand;
+/**
+ * Resolve any enabled tool through the canonical session map. Device URLs and
+ * bare tool names must name the same tool: the URL prefix is presentation, not
+ * part of the registry key, and both dispatch and approval resolution use this
+ * predicate.
+ */
+export function resolveXdevTool(state: XdevState, name: string): Tool | undefined {
+	return resolveToolCommand(state, stripXdUrlPrefix(name));
+}
 
 /**
  * Resolve a mounted tool by name. Presentation-only: `xd://` docs and renderer

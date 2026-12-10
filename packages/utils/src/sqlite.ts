@@ -465,7 +465,7 @@ export function initializeSqliteSchema(db: Database, apply: () => void): void {
 		runInTransaction(db, "BEGIN", apply);
 		return;
 	} catch (error) {
-		if (!isSqliteReadOnlyError(error)) throw error;
+		if (!isSqliteReadOnlyError(error) && !isSqliteMissingSchemaError(error)) throw error;
 	} finally {
 		db.run(`PRAGMA query_only = ${queryOnly ? "ON" : "OFF"}`);
 	}
@@ -814,6 +814,23 @@ export function isSqliteBusyError(err: unknown): boolean {
 /** The base `SQLITE_READONLY` that `PRAGMA query_only` gives a statement that would write. */
 function isSqliteReadOnlyError(err: unknown): boolean {
 	return err !== null && typeof err === "object" && "code" in err && err.code === "SQLITE_READONLY";
+}
+
+/**
+ * A `query_only` probe can surface a dependent statement's `SQLITE_ERROR: no such table`
+ * instead of `SQLITE_READONLY` (the DDL silently no-ops, then the index/trigger fails).
+ * That still means the schema needs a write pass; a genuine schema error repeats there
+ * and is reported to the caller.
+ */
+function isSqliteMissingSchemaError(err: unknown): boolean {
+	return (
+		err !== null &&
+		typeof err === "object" &&
+		"code" in err &&
+		err.code === "SQLITE_ERROR" &&
+		"message" in err &&
+		String(err.message).includes("no such table")
+	);
 }
 
 /**

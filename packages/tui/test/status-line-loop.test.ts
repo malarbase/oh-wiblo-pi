@@ -35,7 +35,9 @@ function modeView(loop: StatusFacts["loop"]) {
 }
 
 function label(loop: StatusFacts["loop"]): string {
-	return modeView(loop).spans.map(part => part.t).join("");
+	return modeView(loop)
+		.spans.map(part => part.t)
+		.join("");
 }
 
 describe("status line loop mode segment", () => {
@@ -47,9 +49,9 @@ describe("status line loop mode segment", () => {
 	});
 
 	it("shows the live remaining duration while a loop is running", () => {
-		expect(label({ state: "running", limit: { kind: "duration", durationMs: 90_000, deadlineMs: NOW + 90_000 } })).toBe(
-			"Loop running 1m30s left",
-		);
+		expect(
+			label({ state: "running", limit: { kind: "duration", durationMs: 90_000, deadlineMs: NOW + 90_000 } }),
+		).toBe("Loop running 1m30s left");
 	});
 
 	it("distinguishes a paused loop from an active loop", () => {

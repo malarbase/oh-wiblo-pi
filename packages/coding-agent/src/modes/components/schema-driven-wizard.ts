@@ -272,7 +272,9 @@ export function SchemaDrivenWizardView(props: { readonly model: SchemaDrivenWiza
 		parts.push(line(model.progress, "muted"));
 		parts.push(
 			line(
-				field.required ? "[Enter to continue, Esc to cancel]" : "[Enter to continue, Esc to cancel, optional field]",
+				field.required
+					? "[Enter to continue, Esc to cancel]"
+					: "[Enter to continue, Esc to cancel, optional field]",
 				"muted",
 			),
 		);

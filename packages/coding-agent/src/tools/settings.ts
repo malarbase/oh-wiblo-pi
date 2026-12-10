@@ -1447,7 +1447,7 @@ export const waitIdleTimeout = cfgWaitIdleTimeout.map(value => parseWaitIdleTime
 export const cfgToolsCommands = register({
 	id: "tools.commands",
 	type: "boolean",
-	default: false,
+	default: true,
 	ui: {
 		tab: "tools",
 		group: "Discovery & MCP",

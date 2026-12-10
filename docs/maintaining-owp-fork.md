@@ -48,7 +48,7 @@ Update this section after each successful rebase.
 > fork/main is a linear stack of fork commits on top of `upstream/main`. The table below is **generated** from git history by `forklift render` — do not edit it by hand; run the command instead.
 
 <!-- GENERATED:fork-commits:start -->
-Total: 128 fork commits on top of `upstream/main..main`.
+Total: 130 fork commits on top of `upstream/main..main`.
 
 | Commit | Feature | Owned Files | Status |
 |--------|---------|------------|--------|
@@ -179,7 +179,9 @@ Total: 128 fork commits on top of `upstream/main..main`.
 | `c3bbf00496` | feat(tools): make the bash command transport the default | `packages/coding-agent/CHANGELOG.md`, `packages/coding-agent/src/exec/bash-executor.ts`, `packages/coding-agent/src/extensibility/extensions/wrapper.ts`, `packages/coding-agent/src/internal-urls/xd-protocol.ts`, `packages/coding-agent/src/tools/context.ts`, … (6 more) | code |
 | `c52c2e4db0` | chore(owp): register the command-transport paths and rebaseline to 133 | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `docs/maintaining-owp-fork.md` | chore |
 | `4922ad4584` | style(owp): rustfmt the shell re-export block | `crates/pi-shell/src/lib.rs` | code |
-| `pending` | chore(forklift): backfill feature semantics and align plan-review test | — | chore |
+| `e87b860b00` | chore(forklift): backfill feature semantics and align plan-review test | `.forklift/registry.yaml`, `.omp/rules/owp-feature-registry.md`, `.omp/skills/forklift-doctor/SKILL.md`, `.omp/skills/forklift-init/SKILL.md`, `.omp/skills/forklift-maintain/SKILL.md`, … (4 more) | chore |
+| `18fd6c6b96` | chore(owp): adopt upstream rebuilt TUI after sync | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `crates/pi-natives/src/summary.rs`, `crates/shell/src/bash/vm/proc.rs`, … (120 more) | chore |
+| `pending` | chore(owp): complete upstream TUI migration and repair runtime seams | — | chore |
 
 > **Note:** Generated from `git log upstream/main..main`. A row whose commit is still `pending` is the newest commit in the range — its hash and its file list are unknown until that commit lands, `forklift render` resolves it on the next render. Commit hashes change on every rebase — refresh this table by running `forklift render`, never by hand.
 <!-- GENERATED:fork-commits:end -->

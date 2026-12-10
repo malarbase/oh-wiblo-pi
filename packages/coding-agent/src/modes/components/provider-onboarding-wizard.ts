@@ -23,7 +23,7 @@ export interface ProviderOnboardingResult {
 }
 
 /** What {@link runProviderOnboarding} resolves to. */
-export type ProviderOnboardingOutcome = { saved: true } & ProviderOnboardingResult | { saved: false };
+export type ProviderOnboardingOutcome = ({ saved: true } & ProviderOnboardingResult) | { saved: false };
 
 type OnboardingStep = "name" | "config" | "confirm";
 
@@ -235,10 +235,7 @@ function nameStep(model: ProviderOnboardingModel): JSXNode[] {
 }
 
 function confirmStep(model: ProviderOnboardingModel): JSXNode[] {
-	const parts: JSXNode[] = [
-		line("Confirm Provider Configuration", "accent"),
-		line(untrack(model.name), "accent"),
-	];
+	const parts: JSXNode[] = [line("Confirm Provider Configuration", "accent"), line(untrack(model.name), "accent")];
 	for (const [key, value] of Object.entries(model.configValues)) {
 		if (value === undefined || value === "" || value === false) continue;
 		parts.push(line(`  ${PROVIDER_LABELS[key] ?? key}: ${JSON.stringify(value)}`));
@@ -250,47 +247,44 @@ function confirmStep(model: ProviderOnboardingModel): JSXNode[] {
 /** The provider onboarding sheet, driven by `model`. */
 export function ProviderOnboarding(props: { readonly model: ProviderOnboardingModel }): JSXNode {
 	const model = props.model;
-	return jsx(
-		"col",
-		{
-			role: "omp.providerOnboarding",
-			onKey: (key: KeyEvent) => model.key(key),
-			onPaste: (paste: PasteEvent) => {
-				model.paste(paste.text);
-				return true;
-			},
-			children: () => {
-				model.rev();
-				const step = untrack(model.step);
-				const body: JSXNode[] = [];
-				if (step === "config" && model.config) {
-					body.push(
-						jsx("col", {
-							key: "config-step",
-							gap: "sm",
-							children: [
-								line(`Provider: ${untrack(model.name)}`, "accent"),
-								jsx(SchemaDrivenWizardView, { model: model.config }),
-							],
-						}),
-					);
-				} else if (step === "confirm") {
-					body.push(...confirmStep(model));
-				} else {
-					body.push(...nameStep(model));
-				}
-				return jsx("overlay", {
-					key: "sheet",
-					role: "omp.overlay.providerOnboarding",
-					head: "Add Provider",
-					anchor: "center",
-					size: "md",
-					modal: true,
-					children: jsx("col", { gap: "lg", children: body }),
-				});
-			},
+	return jsx("col", {
+		role: "omp.providerOnboarding",
+		onKey: (key: KeyEvent) => model.key(key),
+		onPaste: (paste: PasteEvent) => {
+			model.paste(paste.text);
+			return true;
 		},
-	);
+		children: () => {
+			model.rev();
+			const step = untrack(model.step);
+			const body: JSXNode[] = [];
+			if (step === "config" && model.config) {
+				body.push(
+					jsx("col", {
+						key: "config-step",
+						gap: "sm",
+						children: [
+							line(`Provider: ${untrack(model.name)}`, "accent"),
+							jsx(SchemaDrivenWizardView, { model: model.config }),
+						],
+					}),
+				);
+			} else if (step === "confirm") {
+				body.push(...confirmStep(model));
+			} else {
+				body.push(...nameStep(model));
+			}
+			return jsx("overlay", {
+				key: "sheet",
+				role: "omp.overlay.providerOnboarding",
+				head: "Add Provider",
+				anchor: "center",
+				size: "md",
+				modal: true,
+				children: jsx("col", { gap: "lg", children: body }),
+			});
+		},
+	});
 }
 
 /** Mount the wizard on `ctx`'s shell and resolve with what the user did. */

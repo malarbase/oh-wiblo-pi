@@ -1,5 +1,5 @@
 import { TouchOwner } from "@oh-my-pi/pi-natives";
-import { errorMessage, logger, postmortem } from "@oh-my-pi/pi-utils";
+import { errorMessage, logger, postmortem, withTimeout } from "@oh-my-pi/pi-utils";
 import { daemonClient } from "./client";
 import { daemonTokenPath, daemonTouchEndpoint } from "./paths";
 import type { DaemonClient } from "./protocol";
@@ -39,6 +39,18 @@ function getLink(sock: string): OwnerLink {
 	const tokenPath = daemonTokenPath();
 	const link: OwnerLink = { sock, pending: connect() };
 	shared = link;
+	// A call may stop waiting for this link before the daemon answers. If the
+	// link was replaced meanwhile, its late owner and startup client must still
+	// be released rather than left holding the daemon open.
+	void link.pending.then(
+		owner => {
+			if (shared !== link) {
+				owner.close();
+				releaseStartup(link);
+			}
+		},
+		() => {},
+	);
 	if (!exitCleanup) {
 		postmortem.register("daemon-touch-owner", disconnect);
 		exitCleanup = true;
@@ -66,15 +78,31 @@ function getLink(sock: string): OwnerLink {
 	}
 }
 
-/** Open a route for one tool step; missing touch tracking must not fail the tool. */
+/** Upper bound on how long an optional touch route may hold up a tool call. */
+const TOUCH_ROUTE_WAIT_MS = 3_000;
+
+/** Open a route for one tool step; missing touch tracking must not fail or stall the tool. */
 export async function openDaemonTouch(step: string): Promise<DaemonTouchRoute | undefined> {
 	let link: OwnerLink | undefined;
+	let abandoned = false;
 	try {
+		// Touch tracking is optional: a daemon that is starting or unavailable must
+		// not hold a shell call for the client's whole 10s startup timeout. A late
+		// route is simply not used for this run; the pending connection still
+		// settles and is shared with any later step that needs it.
 		link = getLink(daemonTouchEndpoint());
-		const owner = await link.pending;
-		const id = await owner.open(step);
+		const owner = await withTimeout(link.pending, TOUCH_ROUTE_WAIT_MS, "Daemon touch owner unavailable");
+		const opening = owner.open(step);
+		void opening.then(
+			id => {
+				if (abandoned) owner.revoke(id);
+			},
+			() => {},
+		);
+		const id = await withTimeout(opening, TOUCH_ROUTE_WAIT_MS, "Daemon touch route unavailable");
 		return { sock: link.sock, id, close: () => owner.revoke(id) };
 	} catch (error) {
+		abandoned = true;
 		if (link && shared === link && (!link.owner || link.owner.closed)) disconnect();
 		logger.debug("Daemon touch route unavailable", { error: errorMessage(error) });
 		return undefined;

@@ -50,6 +50,7 @@ import type {
 	WriteContext,
 } from "./types";
 import { VaultProtocolHandler } from "./vault-protocol";
+import { XdProtocolHandler } from "./xd-protocol";
 import { splitInternalUrlSel } from "../tools/details/read";
 
 /** A URL whose scheme lets `edit` update it in place through a local mirror (`spec.write.edits`). */
@@ -126,6 +127,10 @@ export class InternalUrlRouter {
 		this.register(new GitProtocolHandler());
 		this.register(resourceFallback);
 		this.register(new OmpProtocolHandler());
+		// The xd:// device scheme is the fork's default tool transport; it must
+		// be a built-in so write xd://<tool> routes to the device handler rather
+		// than falling through to the MCP resource handler or filesystem.
+		this.register(new XdProtocolHandler());
 		this.register(new HelpProtocolHandler());
 		this.register(new AttachmentProtocolHandler());
 		this.register(new ConflictProtocolHandler());

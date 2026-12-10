@@ -716,13 +716,13 @@ describe("AgentSession aside delivery", () => {
 		const advisorsGateReached = Promise.withResolvers<void>();
 		const releaseAdvisorsGate = Promise.withResolvers<void>();
 		const drainAndDetach = SessionAdvisors.prototype.drainAndDetachRecorders;
-		spyOn(SessionAdvisors.prototype, "drainAndDetachRecorders").mockImplementation(
-			async function (this: SessionAdvisors) {
-				advisorsGateReached.resolve();
-				await releaseAdvisorsGate.promise;
-				return drainAndDetach.call(this);
-			},
-		);
+		spyOn(SessionAdvisors.prototype, "drainAndDetachRecorders").mockImplementation(async function (
+			this: SessionAdvisors,
+		) {
+			advisorsGateReached.resolve();
+			await releaseAdvisorsGate.promise;
+			return drainAndDetach.call(this);
+		});
 		const normalize = holdNormalize();
 
 		const aside = session.sendUserMessage("DISCONNECTED_ASIDE", { deliverAs: "aside" });

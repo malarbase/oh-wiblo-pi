@@ -183,7 +183,7 @@ describe("pi-natives version sentinel", () => {
 		// Rust source — the pairing is with the slot, not a versioned export
 		// name. Pin that pairing here so release-script regressions fail before
 		// they reach CI.
-		const libRs = await Bun.file(path.join(import.meta.dir, "../../../crates/pi-natives/src/lib.rs")).text();
+		const libRs = await Bun.file(path.join(import.meta.dir, "../../../crates/natives/src/lib.rs")).text();
 
 		// Release identity: the export the loader's `bindingsReleaseVersion`
 		// reads to learn a loaded addon's release.
@@ -237,6 +237,7 @@ describe("pi-natives version sentinel", () => {
 		const candidates =
 			process.arch === "x64"
 				? [
+						path.join(nativeDir, `pi_natives.${platformTag}.node`),
 						path.join(nativeDir, `pi_natives.${platformTag}-modern.node`),
 						path.join(nativeDir, `pi_natives.${platformTag}-baseline.node`),
 					]
