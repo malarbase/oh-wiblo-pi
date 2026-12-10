@@ -81,7 +81,6 @@ harness:
     - "packages/coding-agent/src/config/settings-schema.ts"
     - "packages/coding-agent/src/modes/components/status-line/presets.ts"
     - "packages/coding-agent/src/modes/components/status-line/segments.ts"
-    - "packages/coding-agent/src/modes/components/status-line-segment-editor.ts"
     - "packages/coding-agent/src/modes/components/settings-selector.ts"
     - "packages/coding-agent/src/modes/components/theme/theme.ts"
     - "packages/tui/src/components/settings-list.ts"
@@ -101,10 +100,9 @@ features:
   - name: "Settings layering (project/global scope + revert)"
     description: "Per-setting provenance (getLayer), scoped set({scope: project|global}) persisting to <project>/.omp/config.yml, clearGlobal/clearProject revert; settings UI layer badges + Ctrl+S scope toggle + Delete revert"
     owned_paths:
+      - "packages/coding-agent/src/config/settings-defs.ts"
       - "packages/coding-agent/src/config/settings-ui.ts"
       - "packages/coding-agent/src/config/settings.ts"
-      - "packages/tui/src/overlays/settings-defs.ts"
-      - "packages/tui/src/overlays/settings-selector.ts"
     upstream_deleted_paths:
       - path: "packages/tui/src/overlays/settings-selector.ts"
         upstream_removed_in: "7784896434"
@@ -322,8 +320,6 @@ features:
     owned_paths:
       - "packages/coding-agent/src/capability/skill.ts"
       - "packages/coding-agent/src/modes/components/extensions/state-manager.ts"
-      - "packages/tui/src/overlays/extensions/extension-dashboard.ts"
-      - "packages/tui/src/overlays/extensions/extension-list.ts"
     upstream_deleted_paths:
       - path: "packages/tui/src/overlays/extensions/extension-dashboard.ts"
         upstream_removed_in: "7784896434"
@@ -621,6 +617,7 @@ features:
   - name: "Fork web engines reachable through the catalog role chain"
     description: "The fork's serpapi and google-ai engines are only selectable through the catalog - the web role chain resolves catalog models, so an engine without a catalog web/<id> row is loadable but unreachable. The rows live in the fork's copy of the catalog web provider rules."
     owned_paths:
+      - "packages/coding-agent/src/web/search/provider-types.ts"
       - "packages/catalog/src/compat/rules/providers/web.kdl"
     protecting_tests:
       - "packages/coding-agent/test/web/search/fork-engines.test.ts"
@@ -733,7 +730,6 @@ features:
     coverage_exempt: "covered by the models-config schema/validation suites plus interactive smoke"
     owned_paths:
       - "packages/coding-agent/src/modes/components/provider-onboarding-wizard.ts"
-      - "packages/tui/src/overlays/settings-defs.ts"
     upstream_deleted_paths:
       - path: "packages/tui/src/overlays/settings-defs.ts"
         upstream_removed_in: "7784896434"
@@ -881,12 +877,9 @@ features:
   - name: "Unified agent mode cycle (alt+k)"
     coverage_exempt: "keybinding wiring is asserted by the keybinding suites; no dedicated mode-cycle test"
     owned_paths:
+      - "packages/coding-agent/src/config/keybindings/app-keybindings.ts"
       - "packages/coding-agent/src/config/settings-schema.ts"
       - "packages/coding-agent/src/modes/controllers/input-controller.ts"
-      - "packages/tui/src/app-keybindings.ts"
-      - "packages/tui/src/status-line/component.ts"
-      - "packages/tui/src/status-line/segments.ts"
-      - "packages/tui/src/status-line/types.ts"
     upstream_deleted_paths:
       - path: "packages/tui/src/app-keybindings.ts"
         upstream_removed_in: "7784896434"
@@ -1457,8 +1450,7 @@ features:
 
   - name: "Add serpapi, gemini, codex to settings-defs"
     coverage_exempt: "settings option rows are asserted by the settings-list suites"
-    owned_paths:
-      - "packages/tui/src/overlays/settings-defs.ts"
+    owned_paths: []
     upstream_deleted_paths:
       - path: "packages/tui/src/overlays/settings-defs.ts"
         upstream_removed_in: "7784896434"
@@ -1514,10 +1506,10 @@ features:
   - name: "MiMo-Code edit mode"
     description: "Fork-only edit mode (exact-match replacer chain ported from MiMo-Code), running as a JS branch inside the upstream-native edit tool; mimo-model auto-selection in resolveEditMode"
     owned_paths:
+      - "packages/coding-agent/src/tools/details/edit.ts"
       - "packages/coding-agent/src/edit/index.ts"
       - "packages/coding-agent/src/edit/modes/mimo.ts"
       - "packages/coding-agent/src/utils/edit-mode.ts"
-      - "packages/tui/src/tools/edit.ts"
     upstream_deleted_paths:
       - path: "packages/tui/src/tools/edit.ts"
         upstream_removed_in: "7784896434"
@@ -1625,10 +1617,11 @@ features:
     test_command: "bun test packages/coding-agent/test/session/skill-rediscovery-new-session.test.ts"
 
   - name: "Native bridge for code summaries (crates/pi-natives)"
+    liveness_exempt: "kept pre-rename pi-natives port; the live bridge is crates/natives/src/summary.rs, registered as a divergence."
     description: "N-API bridge exposing pi-ast's code-summary and parse-status seams to TS (packages/coding-agent/src/tools/read-summary.ts, packages/coding-agent/src/edit/auto-repair.ts). Content tracks upstream's crates/natives/src/summary.rs verbatim apart from the fork's crate naming (pi_ast vs omp_ast)."
     owned_paths:
       - "crates/pi-natives/src/summary.rs"
-    coverage_exempt: "Rust n-API bridge - guarded by cargo check -p pi-natives and the TS consumers' runtime behavior, not by a JS unit test"
+    coverage_exempt: "Rust n-API bridge - guarded by cargo check -p omp-natives and the TS consumers' runtime behavior, not by a JS unit test"
     upstream_deleted_paths:
       - path: "crates/pi-natives/src/summary.rs"
         upstream_removed_in: "35d76ddd82"
@@ -1658,7 +1651,7 @@ features:
       - "crates/pi-natives/src/summary.rs:parse_code_status"
       - "crates/pi-natives/src/summary.rs:summarize_code_async"
       - "packages/coding-agent/src/tools/read-summary.ts:trySummarize"
-    test_command: "cargo check -p pi-natives"
+    test_command: "cargo check -p omp-natives"
 
   - name: "OWP workspace and plans"
     owned_paths:
@@ -1927,6 +1920,8 @@ features:
   - name: "OWP coding-agent package"
     owned_paths:
       - "packages/coding-agent/CHANGELOG.md"
+      - "packages/coding-agent/src/autocomplete/autocomplete.ts"
+      - "packages/coding-agent/src/extensibility/inventory/types.ts"
       - "packages/coding-agent/scripts/legacy-pi-virtual-module.ts"
       - "packages/coding-agent/src/cli/gallery-fixtures/segments.ts"
       - "packages/coding-agent/src/cli/web-search-cli.ts"
@@ -1961,12 +1956,9 @@ features:
       - "packages/coding-agent/src/modes/ask-mode/ask-mode-guard.ts"
       - "packages/coding-agent/src/modes/ask-mode/readonly-tools.ts"
       - "packages/coding-agent/src/modes/ask-mode/state.ts"
-      - "packages/coding-agent/src/modes/components/diff.ts"
       - "packages/coding-agent/src/modes/components/dynamic-border.ts"
       - "packages/coding-agent/src/modes/components/extensions/dashboard-runtime.ts"
-      - "packages/coding-agent/src/modes/components/pause-screen.ts"
       - "packages/coding-agent/src/modes/components/schema-driven-wizard.ts"
-      - "packages/coding-agent/src/modes/components/status-line-segment-editor.ts"
       - "packages/coding-agent/src/modes/controllers/selector-controller.ts"
       - "packages/coding-agent/src/modes/debug-mode/log-server.ts"
       - "packages/coding-agent/src/modes/debug-mode/state.ts"
@@ -2002,7 +1994,6 @@ features:
       - "packages/coding-agent/src/tui/tree-list.ts"
       - "packages/coding-agent/src/tui/types.ts"
       - "packages/coding-agent/src/tui/utils.ts"
-      - "packages/coding-agent/src/tui/width-aware-text.ts"
       - "packages/coding-agent/src/utils/sixel.ts"
     protecting_tests:
       - "packages/coding-agent/test/tools/index.test.ts"
@@ -2037,17 +2028,8 @@ features:
       - path: "packages/coding-agent/src/mcp/discoverable-tool-metadata.ts"
         upstream_removed_in: "5364a9bfd0"
         note: "upstream deleted this module after the fork's merge-base; the fork keeps its copy until it migrates to upstream's new layout"
-      - path: "packages/coding-agent/src/modes/components/diff.ts"
-        upstream_removed_in: "0d6dbd32fc"
-        note: "upstream deleted this module after the fork's merge-base; the fork keeps its copy until it migrates to upstream's new layout"
       - path: "packages/coding-agent/src/modes/components/dynamic-border.ts"
         upstream_removed_in: "0d6dbd32fc"
-        note: "upstream deleted this module after the fork's merge-base; the fork keeps its copy until it migrates to upstream's new layout"
-      - path: "packages/coding-agent/src/modes/components/pause-screen.ts"
-        upstream_removed_in: "0d6dbd32fc"
-        note: "upstream deleted this module after the fork's merge-base; the fork keeps its copy until it migrates to upstream's new layout"
-      - path: "packages/coding-agent/src/modes/components/status-line-segment-editor.ts"
-        upstream_removed_in: "1b58e484ab"
         note: "upstream deleted this module after the fork's merge-base; the fork keeps its copy until it migrates to upstream's new layout"
       - path: "packages/coding-agent/src/prompts/agents/oracle.md"
         upstream_removed_in: "720fb3f120"
@@ -2154,9 +2136,6 @@ features:
       - "packages/coding-agent/src/tools/settings.ts"
       - "packages/coding-agent/src/prompts/system/tool-command-catalog.md"
       - "packages/coding-agent/src/prompts/system/tool-command-description-cut.md"
-      - "packages/tui/src/tools/bash.ts"
-      - "packages/tui/src/chat/tool-execution.ts"
-      - "packages/tui/src/tools/index.ts"
       - "sdk/go/omp-rpc/wire.go"
       - "sdk/python/omp-rpc/src/omp_rpc/_wire.py"
       - "sdk/rust/omp-rpc/src/wire.rs"
@@ -2323,22 +2302,14 @@ features:
     test_command: "bun test packages/stats/test/tool-stats.test.ts packages/stats/test/db-cost.test.ts"
 
   - name: "OWP TUI package"
+    liveness_exempt: "packages/tui/src/symbols.ts is a pre-rebuild TUI port kept alongside upstream's rebuilt TUI; upstream's surface does not import it."
     owned_paths:
-      - "packages/tui/src/autocomplete.ts"
-      - "packages/tui/src/components/settings-list.ts"
-      - "packages/tui/src/overlays/extensions/inspector-panel.ts"
-      - "packages/tui/src/overlays/extensions/types.ts"
       - "packages/tui/src/symbols.ts"
-      - "packages/tui/src/terminal.ts"
-      - "packages/tui/src/tools/web-search-types.ts"
-      - "packages/tui/src/tools/web-search.ts"
       - "packages/tui/src/utils.ts"
-      - "packages/tui/test/hook-input-timeout.test.ts"
       - "packages/tui/test/issue-848-repro.test.ts"
       - "packages/tui/test/keys.test.ts"
       - "packages/tui/test/status-line-loop.test.ts"
       - "packages/tui/test/status-line-model.test.ts"
-      - "packages/tui/test/status-line-path.test.ts"
     upstream_deleted_paths:
       - path: "packages/tui/src/autocomplete.ts"
         upstream_removed_in: "7784896434"
@@ -2472,6 +2443,7 @@ features:
     test_command: "bun test packages/catalog/test/build.test.ts"
 
   - name: "OWP Rust crates"
+    liveness_exempt: "kept pre-rename pi-* Rust ports; the live build uses the omp-* crates, so nothing imports the legacy copies until the deferred crate rename."
     description: "Fork-owned Rust: the pi_* crate layout (upstream renamed to omp_*), the shell-reserved-command-name bridge added for the tool-command transport, and the vendored brush-core visibility widening that bridge required."
     owned_paths:
       - "crates/pi-natives/src/shell.rs"
@@ -2496,7 +2468,7 @@ features:
         upstream_removed_in: "44711a78c1"
         note: "the Shell carrying the HostCommands table. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
     protecting_tests:
-      - "crates/pi-shell/tests/shell_names.rs"
+      - "crates/shell/tests/shell_names.rs"
     coverage_exempt: "the bridge is exercised at runtime by the TS tool-command layer and cargo check/test:rs; brush-core changes are visibility-only (pub(crate) -> pub) with no behavioral change to guard"
     implementation: |
       ## Intent
@@ -2521,16 +2493,17 @@ features:
       - "crates/pi-shell/src/lib.rs:reserved_command_names"
       - "crates/pi-natives/src/shell.rs:shell_reserved_command_names"
       - "crates/vendor/brush-core/src/host_commands.rs:HostCommands"
-    test_command: "cargo test -p pi-shell --test shell_names"
+    test_command: "cargo test -p omp-shell --test shell_names"
 
   - name: "Shell host-command seam (tool commands)"
+    liveness_exempt: "kept pre-rename pi-shell/brush-core seam files; the live build uses crates/shell and crates/natives, so the legacy copies stay unreferenced until the deferred crate rename."
     description: "The engine capability the bash command transport needs: a tool command resolves in-process to a host handler instead of a PATH binary. brush-core carries a HostCommands table on the shell (name to handler, Default-empty, copy-on-write on configure); pi-shell registers each name as one shared builtin reading that table; pi-natives exports the request/result across napi. The fork needed this because the vendored brush-core build exposes no embedder side channel — a builtin registration is only fn pointers — so a per-name handler had nowhere to live. Upstream implements the same seam on its own bash engine (crates/shell/src/commands.rs, driven by a native-ref protocol at 1<<62); the fork's brush-core build has no such protocol, so the handler rides the shell's own table instead — the same tool-command contract, reached through a mechanism the fork's engine supports."
     owned_paths:
       - "crates/pi-natives/src/shell/commands.rs"
       - "crates/pi-shell/src/host.rs"
       - "crates/pi-shell/src/shell.rs"
-      - "crates/pi-shell/tests/shell_names.rs"
-      - "crates/pi-shell/tests/host_commands.rs"
+      - "crates/shell/tests/shell_names.rs"
+      - "crates/shell/tests/host_commands.rs"
       - "crates/vendor/brush-core/src/host_commands.rs"
       - "crates/vendor/brush-core/src/shell/builder.rs"
       - "crates/vendor/brush-core/src/shell/builtin_registry.rs"
@@ -2548,8 +2521,8 @@ features:
         upstream_removed_in: "44711a78c1"
         note: "accessors for the HostCommands table. upstream replaced the vendored brush engine with its own; the fork keeps brush-core, where the host-command seam lives. Acknowledged port, not a live divergence."
     protecting_tests:
-      - "crates/pi-shell/tests/host_commands.rs"
-      - "crates/pi-shell/tests/shell_names.rs"
+      - "crates/shell/tests/host_commands.rs"
+      - "crates/shell/tests/shell_names.rs"
     coverage_exempt: "proven with real shell runs (dispatch with argv, shadowing a PATH binary, overriding a fork builtin, exit status through a pipeline, stdin only on a bare '-', an unconfigured shell unchanged); napi wiring is exercised by the rebuilt addon and the TS transport that installs it"
     implementation: |
       ## Intent
@@ -2814,7 +2787,6 @@ features:
       - "packages/coding-agent/src/modes/controllers/event-controller.ts"
       - "packages/coding-agent/src/slash-commands/builtin-modes.ts"
       - "packages/coding-agent/src/slash-commands/builtin-registry.ts"
-      - "packages/tui/src/overlays/extensions/extension-list.ts"
     upstream_deleted_paths:
       - path: "packages/tui/src/overlays/extensions/extension-list.ts"
         upstream_removed_in: "7784896434"
@@ -3022,6 +2994,10 @@ divergences:
     reason: "Fork-only pre-repair duplicate of the live mimo mode (packages/coding-agent/src/edit/modes/mimo.ts); its imports never resolved from the crate dir and nothing referenced it. Deleted 2026-10-01 — native pi-edit owns grammars/*.lark."
     resolution: "prefer_upstream"
 
+  - path: "crates/natives/src/summary.rs"
+    reason: "Upstream's renamed bridge path exists in the rebased tree; the fork also keeps its pi-natives port."
+    resolution: "prefer_upstream"
+
   - path: "bun.lock"
     reason: "Lockfile is authoritative upstream; run bun install if deps differ."
     resolution: "prefer_upstream"
@@ -3220,6 +3196,46 @@ removals:
     reason: "adopted with the tool command transport, then dropped: the fork has no consumer for it. Its purpose is inlining help:// doc topics when `read` is not active, which belongs to an upstream integration the fork has not taken - registering a module nothing imports would only earn it protection it cannot justify. Delete it again if a later adoption brings it back."
   - path: "scripts/ci-release-build-binaries.test.ts"
     reason: "Fork-only test retiring with the fork's compile knobs — it pinned transformersVersion, the bytecode-disabled child-process contract (docs/bugs/bytecode-childprocess-binding.md) and fork-specific Windows build aliases. Upstream deleted its repo script tests wholesale (6dd7ddf5fe); the fork adopted that removal instead of porting the test, and privatized resolveCrossBuild in packages/coding-agent/scripts/build-binary.ts as upstream did. No fork divergence remains; the production script scripts/ci-release-build-binaries.ts still ships and is exercised through ci:release:build-binaries."
+  - path: "packages/tui/src/app-keybindings.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/chat/tool-execution.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/components/settings-list.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/overlays/extensions/extension-dashboard.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/overlays/extensions/extension-list.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/overlays/extensions/inspector-panel.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/overlays/settings-selector.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/status-line/component.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/status-line/segments.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/status-line/types.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/terminal.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/tools/bash.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/tools/edit.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/src/tools/index.ts"
+    reason: "pre-rebuild TUI port retired when the fork adopted upstream's rebuilt TUI; upstream replacement exists and no live consumer remained"
+  - path: "packages/tui/test/hook-input-timeout.test.ts"
+    reason: "obsolete pre-rebuild test retired with its component; upstream covers timeout/submit behavior"
+  - path: "packages/tui/test/status-line-path.test.ts"
+    reason: "obsolete pre-rebuild test retired with its component; upstream status-line tests cover the behavior"
+  - path: "packages/coding-agent/src/modes/components/diff.ts"
+    reason: "dead pre-rebuild component; upstream replacement exists in the rebuilt UI"
+  - path: "packages/coding-agent/src/modes/components/pause-screen.ts"
+    reason: "dead pre-rebuild component; upstream replacement exists in the rebuilt UI"
+  - path: "packages/coding-agent/src/modes/components/status-line-segment-editor.ts"
+    reason: "dead pre-rebuild component; upstream replacement exists in the rebuilt UI"
+  - path: "packages/coding-agent/src/tui/width-aware-text.ts"
+    reason: "dead coding-agent copy; the live WidthAwareText implementation is upstream's in packages/tui"
 
 # Owned symbols inside shared files. During rebase, take upstream structure, graft these symbols.
 owned_symbols:
@@ -3410,7 +3426,7 @@ owned_symbols:
   - file: "packages/coding-agent/src/modes/controllers/input-controller.ts"
     feature: "OWP coding-agent package"
     symbols:
-      - name: "cycleModeKeys"
+      - name: "app.mode.cycle"
         description: "Fork graft (auto-derived from live diff)"
   - file: "packages/coding-agent/src/tools/auto-generated-guard.ts"
     feature: "OWP coding-agent package"
@@ -3506,7 +3522,7 @@ owned_symbols:
         description: "Fork graft (auto-derived from live diff)"
       - name: "discoverAuthStorage"
         description: "Fork graft (auto-derived from live diff)"
-      - name: "dbPath"
+      - name: "discoverAuthStorageWithConfig"
         description: "Fork graft (auto-derived from live diff)"
       - name: "storage"
         description: "Fork graft (auto-derived from live diff)"

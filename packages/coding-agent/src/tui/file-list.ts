@@ -2,7 +2,7 @@
  * Render file listings with optional icons and metadata.
  */
 import type { Theme } from "@oh-my-pi/pi-tui/theme";
-import { getLanguageFromPath } from "@oh-my-pi/pi-tui/theme";
+import { languageFromPath } from "@oh-my-pi/pi-tui/text/lang";
 import { renderTreeList } from "./tree-list";
 
 export interface FileEntry {
@@ -36,12 +36,12 @@ export function renderFileList(options: FileListOptions, theme: Theme): string[]
 			renderItem: entry => {
 				const isDirectory = entry.isDirectory ?? entry.path.endsWith("/");
 				const displayPath = isDirectory && entry.path.endsWith("/") ? entry.path : entry.path;
-				const lang = isDirectory ? undefined : getLanguageFromPath(displayPath);
+				const lang = isDirectory ? undefined : languageFromPath(displayPath);
 				const icon = !showIcons
 					? ""
 					: isDirectory
-						? theme.fg("accent", theme.icon.folder)
-						: theme.fg("muted", theme.getLangIcon(lang));
+						? theme.fg("accent", theme.symbols.symbol("icon.folder"))
+						: theme.fg("muted", theme.symbols.langIcon(lang));
 				const labelColor = isDirectory ? "accent" : "toolOutput";
 				const meta = entry.meta ? ` ${theme.fg("dim", entry.meta)}` : "";
 				const iconPrefix = icon ? `${icon} ` : "";

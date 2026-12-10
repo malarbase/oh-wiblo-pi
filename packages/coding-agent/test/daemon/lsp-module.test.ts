@@ -192,7 +192,7 @@ describe("daemon lsp module", () => {
 		const second = await connect(client, server, { reservation: await acquireIdle(client, server) });
 		// No second initialize reaches the server.
 		expect(await second.initialize()).toEqual(firstInit);
-		expect(await second.request("fake/echo", { value: "second" }, 50)).toEqual({ value: "second" });
+		expect(await second.request<{ value: string }>("fake/echo", { value: "second" }, 50)).toEqual({ value: "second" });
 		// Release the departed session's held request, then wait until the server answered it.
 		second.notify("fake/release", {});
 		await second.request("fake/drain", {});
@@ -277,7 +277,9 @@ describe("daemon lsp module", () => {
 		await Bun.sleep(30);
 		session.send(request.subarray(cut));
 		expect((await session.response(70)).result).toEqual({ value: "joined" });
-		expect(await session.request("fake/split", { value: "server-split" })).toEqual({ value: "server-split" });
+		expect(await session.request<{ value: string }>("fake/split", { value: "server-split" })).toEqual({
+			value: "server-split",
+		});
 	});
 });
 

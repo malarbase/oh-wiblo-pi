@@ -1,37 +1,20 @@
-import type { Component } from "@oh-my-pi/pi-tui";
-import { fgOrPlain, theme } from "@oh-my-pi/pi-tui/theme";
-
 /**
- * Dynamic border component that adjusts to viewport width.
+ * Full-width horizontal border for the current JSX surface.
  *
- * Note: the module-level `theme` may be `undefined` — when loaded through jiti
- * (separate module cache) or from a second `src` module graph in npm-package
- * installs, where the host bundle assigns `theme` but this copy never sees it
- * (issue #5366). Both the default color and `render()` degrade to plain,
- * unstyled output instead of crashing the TUI.
+ * `currentTheme()` is read inside `paint` so a theme switch changes the glyph
+ * and the default border color without rebuilding the node. The caller may
+ * supply a color function (e.g. a warning-colored border); absent one, the
+ * theme's `border` color is used.
  */
-export class DynamicBorder implements Component {
-	#color: (str: string) => string;
-	#cachedWidth = -1;
-	#cachedLines: string[] | undefined;
+import { jsx, type JSXNode } from "@oh-my-pi/pi-tui";
+import { currentTheme } from "@oh-my-pi/pi-tui/theme";
 
-	constructor(color: (str: string) => string = str => fgOrPlain("border", str)) {
-		this.#color = color;
-	}
-
-	invalidate(): void {
-		this.#cachedWidth = -1;
-		this.#cachedLines = undefined;
-	}
-
-	render(width: number): readonly string[] {
-		if (this.#cachedLines && this.#cachedWidth === width) {
-			return this.#cachedLines;
-		}
-		const horizontal = typeof theme === "undefined" ? "─" : theme.boxRound.horizontal;
-		const lines = [this.#color(horizontal.repeat(Math.max(1, width)))];
-		this.#cachedWidth = width;
-		this.#cachedLines = lines;
-		return lines;
-	}
+export function DynamicBorder(color?: (str: string) => string): JSXNode {
+	return jsx("canvas", {
+		paint: (width: number) => {
+			const theme = currentTheme();
+			const paint = color ?? ((text: string) => theme.fg("border", text));
+			return [paint(theme.symbols.box.horizontal.repeat(Math.max(1, width)))];
+		},
+	});
 }

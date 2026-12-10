@@ -22,6 +22,8 @@ import type {
 import type { Skill, SkillRediscoveryHost } from "../extensibility/skills";
 import type { GoalModeState, GoalRuntime } from "../goals";
 import { GoalTool } from "../goals/tools/goal-tool";
+import type { AskModeState } from "../modes/ask-mode/state";
+import type { ModeSnapshot, ModeSwitchOutcome, SessionMode } from "../modes/mode-state";
 import type { HindsightSessionState } from "../hindsight/state";
 import type { LocalProtocolOptions } from "../internal-urls";
 import type { DaemonCompletionEvent } from "../daemon/protocol";
@@ -53,6 +55,8 @@ import { WebSearchTool } from "../web/search";
 import type { WorkspaceTree } from "../workspace-tree";
 import { DSM_REFERENCES, type DsmReferenceOwner } from "../disasm/reference-owner";
 import { AskTool } from "./ask";
+import { AskFollowupQuestionTool } from "./ask-followup-question";
+import { SwitchModeTool } from "./switch-mode";
 import { AstEditTool } from "./ast-edit";
 import { AstGrepTool } from "./ast-grep";
 import { BashTool } from "./bash";
@@ -419,7 +423,7 @@ export interface ToolSession {
 	/** Get the ArtifactManager backing this session (shared across parent + subagents). */
 	getArtifactManager?: () => ArtifactManagerApi | null;
 	/** Claim a spill id and file (`local://<id>.log`) for session-scoped truncated output. */
-	allocateOutputArtifact?: () => Promise<{ id?: string; path?: string }>;
+	allocateOutputArtifact?: (toolType?: string) => Promise<{ id?: string; path?: string }>;
 	/** Get session spawns */
 	getSessionSpawns: () => string | null;
 	/** Session-scoped agent definitions (user-tagged model pseudonyms) merged after discovered agents. */
@@ -486,6 +490,12 @@ export interface ToolSession {
 	settings: Settings;
 	/** Plan mode state (if active) */
 	getPlanModeState?: () => PlanModeState | undefined;
+	/** The live harness mode snapshot, derived from state rather than cached in tools. */
+	getModeSnapshot?: () => ModeSnapshot;
+	/** Ask the user to confirm a mode switch; the outcome reports the mode actually reached. */
+	requestModeSwitch?: (target: SessionMode, reason?: string) => Promise<ModeSwitchOutcome>;
+	/** Ask mode state (if active). Read by in-tool ask-mode guards. */
+	getAskModeState?: () => AskModeState | undefined;
 	/** Path of the session's active plan reference (e.g. `local://<title>.md`); defaults to `local://PLAN.md`. */
 	getPlanReferencePath?: () => string;
 	/** Goal mode state (if active or paused) */
@@ -659,6 +669,8 @@ export const HIDDEN_TOOLS: Record<HiddenToolName, ToolFactory> = {
 	think: () => new ThinkTool(),
 	yield: s => new YieldTool(s),
 	goal: s => new GoalTool(s),
+	switch_mode: s => new SwitchModeTool(s),
+	ask_followup_question: s => new AskFollowupQuestionTool(s),
 };
 
 export type ToolName = BuiltinToolName;

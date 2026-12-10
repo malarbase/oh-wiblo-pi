@@ -7,8 +7,9 @@ import { resolveOpTimeouts, resolveWaitTimeout } from "@oh-my-pi/pi-coding-agent
 import { parseRoleSelector } from "@oh-my-pi/pi-coding-agent/tools/browser/query-handlers";
 import { dispatchScroll, normalizeSelector } from "@oh-my-pi/pi-coding-agent/tools/browser/tab-worker";
 import { resolvePredicateTimeout } from "@oh-my-pi/pi-coding-agent/tools/run-scope";
-import type { ConnectionTransport, Logger } from "puppeteer-core";
+import type { ConnectionTransport } from "puppeteer-core";
 import { Connection } from "puppeteer-core/lib/puppeteer/cdp/Connection.js";
+import type { Logger } from "puppeteer-core/lib/puppeteer/common/Debug.js";
 
 const silentLogger: Logger = () => undefined;
 

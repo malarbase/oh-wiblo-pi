@@ -149,30 +149,30 @@ test("moves nested session buckets, sidecars and history without rewriting conve
 		movedCustom,
 	);
 	expect(await Bun.file(customMarker).exists()).toBe(false);
-	expect(getRow(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history ORDER BY rowid LIMIT 1")).toEqual({
+	expect(getRow<{ prompt: string; cwd: string }>(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history ORDER BY rowid LIMIT 1")).toEqual({
 		prompt: witness,
 		cwd: newCwd,
 	});
-	expect(getRow(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history ORDER BY rowid DESC LIMIT 1")).toEqual({
+	expect(getRow<{ prompt: string; cwd: string }>(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history ORDER BY rowid DESC LIMIT 1")).toEqual({
 		prompt: witness,
 		cwd: `${source}-neighbor`,
 	});
-	expect(getRow(getHistoryDbPath(agentDir), "SELECT recap,cwd FROM session_recaps")).toEqual({
+	expect(getRow<{ recap: string; cwd: string }>(getHistoryDbPath(agentDir), "SELECT recap,cwd FROM session_recaps")).toEqual({
 		recap: witness,
 		cwd: newCwd,
 	});
-	expect(getRow(getHistoryDbPath(agentDir), "SELECT session_path,session_id FROM composer_prediction_offers")).toEqual(
+	expect(getRow<{ session_path: string; session_id: string }>(getHistoryDbPath(agentDir), "SELECT session_path,session_id FROM composer_prediction_offers")).toEqual(
 		{
 			session_path: relocatedJournal,
 			session_id: id,
 		},
 	);
-	expect(getRow(getTranscriptIndexDbPath(agentDir), "SELECT path,cwd,indexed FROM files")).toEqual({
+	expect(getRow<{ path: string; cwd: string; indexed: number }>(getTranscriptIndexDbPath(agentDir), "SELECT path,cwd,indexed FROM files")).toEqual({
 		path: relocatedJournal,
 		cwd: newCwd,
 		indexed: current.length,
 	});
-	expect(getRow(composer, "SELECT project,value FROM entries")).toEqual({ project: newCwd, value: "preferences" });
+	expect(getRow<{ project: string; value: string }>(composer, "SELECT project,value FROM entries")).toEqual({ project: newCwd, value: "preferences" });
 });
 
 test("refuses to move a project owned by a live session", async () => {
@@ -217,7 +217,7 @@ test("rolls back published session edits and database changes when a resume mark
 	expect(await Bun.file(journal).text()).toBe(text);
 	expect(await Bun.file(sessionFile(destination, id)).exists()).toBe(false);
 	expect(await Bun.file(other).text()).toBe("/some/other/session.jsonl");
-	expect(getRow(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history")).toEqual({
+	expect(getRow<{ prompt: string; cwd: string }>(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history")).toEqual({
 		prompt: "keep prompt",
 		cwd: source,
 	});
@@ -312,7 +312,7 @@ test("virtual move rebases OMP state for a directory the caller already moved", 
 	]);
 	const adopted = path.join(path.dirname(destinationSession), path.basename(orphan));
 	expect((await readSessionHeaderPrefix(adopted))?.header.cwd).toBe(earlier);
-	expect(getRow(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history")).toEqual({
+	expect(getRow<{ prompt: string; cwd: string }>(getHistoryDbPath(agentDir), "SELECT prompt,cwd FROM history")).toEqual({
 		prompt: witness,
 		cwd: newCwd,
 	});

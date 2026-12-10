@@ -4,7 +4,7 @@
  */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
-import { fuzzyMatch } from "@oh-my-pi/pi-tui";
+import { fuzzyMatch } from "../../../utils/fuzzy";
 import { getMCPConfigPath, logger } from "@oh-my-pi/pi-utils";
 import type { ContextFile } from "../../../capability/context-file";
 import type { ExtensionModule } from "../../../capability/extension-module";
@@ -20,7 +20,6 @@ import {
 	disableProvider,
 	enableProvider,
 	getProviderInfo,
-	enableUserSource,
 	getAllProvidersInfo,
 	isProviderEnabled,
 	loadCapability,
@@ -29,27 +28,62 @@ import { createSourceMeta, getExtensionNameFromPath } from "../../../discovery/h
 import { isExtensionFile, listPackageExtensionModules } from "../../../extensibility/extensions/loader";
 import { readDisabledServers, readEnabledServers } from "../../../mcp/config-writer";
 import type { MCPDroppedServer } from "../../../mcp/transforms";
-import { toggleSkillGroup } from "@oh-my-pi/pi-tui/overlays/extensions/extension-dashboard";
 import { commandPreview } from "../../../extensibility/inventory/inspector-model";
 import { inferMcpTransport } from "../../../extensibility/inventory/mcp-runtime";
 import {
-	type DashboardState,
 	type DisabledReason,
 	type Extension,
 	type ExtensionKind,
 	type ExtensionState,
-	type FlatTreeItem,
 	isShadowedExtension,
 	makeExtensionId,
-	type ProviderTab,
 	sourceFromMeta,
 } from "../../../extensibility/inventory/types";
 
-/**
- * State of one discovered item: item-level disable and shadowing first, then the
- * whole-provider switch.
-	type TreeNode,
-} from "@oh-my-pi/pi-tui/overlays/extensions/types";
+/** Sidebar tree node: a provider, a kind group, or a collapsed branch of both. */
+export interface TreeNode {
+	id: string;
+	label: string;
+	type: "provider" | "kind";
+	enabled: boolean;
+	collapsed: boolean;
+	children: TreeNode[];
+	count?: number;
+}
+
+/** One row of the keyboard-navigable, flattened sidebar. */
+export interface FlatTreeItem {
+	node: TreeNode;
+	depth: number;
+	index: number;
+}
+
+/** Provider tab of the extension control center ("all" plus each provider). */
+export interface ProviderTab {
+	id: string;
+	label: string;
+	enabled: boolean;
+	count: number;
+}
+
+/** Snapshot of the dashboard list, filtered by tab and search, with its selection. */
+export interface DashboardState {
+	tabs: ProviderTab[];
+	activeTabIndex: number;
+	extensions: Extension[];
+	tabFiltered: Extension[];
+	searchFiltered: Extension[];
+	searchQuery: string;
+	listIndex: number;
+	scrollOffset: number;
+	selected: Extension | null;
+}
+
+/** The two settings operations group toggles need from a Settings instance. */
+export interface ExtensionSettingsManager {
+	getDisabledExtensions(): string[];
+	setDisabledExtensions(ids: string[]): void;
+}
 
 /**
  * Provider-level gate for one discovered item: the whole-provider switch, plus
@@ -633,7 +667,7 @@ export function filterByProvider(extensions: Extension[], providerId: string): E
 	return extensions.filter(ext => ext.source.provider === providerId);
 }
 
-export { isShadowedExtension } from "@oh-my-pi/pi-tui/overlays/extensions/types";
+export { isShadowedExtension } from "../../../extensibility/inventory/types";
 
 export function isSkillDisabledByGroup(ext: Partial<Extension>, disabled: Set<string>): boolean {
 	if (ext.kind !== "skill") return false;
@@ -657,6 +691,42 @@ export function isSkillDisabledByGroup(ext: Partial<Extension>, disabled: Set<st
 		}
 	}
 	return false;
+}
+
+/**
+ * Flip one synthetic skill-group key, writing the key plus every matching skill
+ * id so the immediate paint and the next reload resolve the same membership.
+ */
+function toggleSkillGroup(
+	extensions: readonly Extension[],
+	groupAxis: "tag" | "dir" | "repo" | "author",
+	groupValue: string,
+	settings: ExtensionSettingsManager,
+): string[] {
+	const disabled = new Set(settings.getDisabledExtensions());
+	const key = `skill-${groupAxis}:${groupValue}`;
+	const wasDisabled = disabled.has(key);
+	const matches = extensions.filter(
+		ext =>
+			ext.kind === "skill" &&
+			(groupAxis === "tag"
+				? ext.tags?.includes(groupValue)
+				: groupAxis === "dir"
+					? ext.group === groupValue
+					: groupAxis === "repo"
+						? ext.repo === groupValue || ext.author === groupValue || ext.group === groupValue
+						: ext.author === groupValue || ext.group === groupValue),
+	);
+	if (wasDisabled) {
+		disabled.delete(key);
+		for (const skill of matches) disabled.delete(skill.id);
+	} else {
+		disabled.add(key);
+		for (const skill of matches) disabled.add(skill.id);
+	}
+	const ids = [...disabled];
+	settings.setDisabledExtensions(ids);
+	return ids;
 }
 
 /**

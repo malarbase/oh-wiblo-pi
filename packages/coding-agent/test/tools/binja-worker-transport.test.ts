@@ -159,7 +159,7 @@ describe.skipIf(!PYTHON)("Binary Ninja worker transport", () => {
 		return `open(${JSON.stringify(marker)}, "w").close()\n${body}`;
 	}
 
-	it.each(LISTENERS)(
+	it.each([...LISTENERS])(
 		"authenticates on its %s listener and answers malformed requests",
 		async listener => {
 			const { endpoint, binary, database } = await startWorker(listener);

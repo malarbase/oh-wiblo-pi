@@ -86,3 +86,6 @@ export function locateIdaInstall(configured: string | undefined): string | undef
 
 /** Installed IDA directory with idalib, independent of backend selection. */
 export const cfgIdaInstall = cfgIdaInstallDir.map(dir => locateIdaInstall(dir?.trim() || undefined));
+
+/** Whether an IDA install with idalib is available; gates the IDA tool. */
+export const cfgIdaAvailable = cfgIdaInstall.map(dir => dir !== undefined);

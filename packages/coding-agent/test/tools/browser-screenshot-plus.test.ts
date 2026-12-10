@@ -176,7 +176,7 @@ body { margin: 0; }
 				];
 				const click = async (coords: readonly number[], options?: { css: boolean }) => {
 					await tab.call("clickAt", ...coords, ...(options ? [options] : []));
-					expect(browserValue(await tab.call("title"))).toBe("hit");
+					expect(browserValue<string>(await tab.call("title"))).toBe("hit");
 				};
 				await click(position);
 				await extra?.({ click, call: tab.call, caption: resultText(shot), position });

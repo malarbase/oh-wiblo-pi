@@ -3,7 +3,7 @@ import * as readline from "node:readline";
 import { AuthStorage, SqliteAuthCredentialStore } from "./auth-storage";
 import { getOAuthProviders } from "./registry/oauth";
 import { getAgentDbPath } from "@oh-my-pi/pi-utils";
-import type { OAuthAuthInfo, OAuthPrompt, OAuthProvider } from "./registry/oauth/types";
+import type { OAuthAuthInfo, OAuthPrompt, OAuthProviderId } from "./registry/oauth/types";
 
 const PROVIDERS = getOAuthProviders();
 
@@ -57,7 +57,7 @@ function prompt(rl: readline.Interface, question: string): Promise<string> {
 	return promise;
 }
 
-async function login(provider: OAuthProvider): Promise<void> {
+async function login(provider: OAuthProviderId): Promise<void> {
 	const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 	const promptFn = (msg: string) => prompt(rl, `${msg} `);
 	const storage = await AuthStorage.create(getAgentDbPath());
@@ -167,7 +167,7 @@ Examples:
 	}
 
 	if (command === "logout") {
-		let provider = args[1] as OAuthProvider | undefined;
+		let provider = args[1] as OAuthProviderId | undefined;
 		const storage = await SqliteAuthCredentialStore.open();
 
 		try {
@@ -193,7 +193,7 @@ Examples:
 					console.error("Invalid selection");
 					process.exit(1);
 				}
-				provider = providers[index] as OAuthProvider;
+				provider = providers[index] as OAuthProviderId;
 			}
 			if (!provider) {
 				console.error("No provider selected");
@@ -216,7 +216,7 @@ Examples:
 	}
 
 	if (command === "login") {
-		let provider = args[1] as OAuthProvider | undefined;
+		let provider = args[1] as OAuthProviderId | undefined;
 
 		if (!provider) {
 			const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -234,7 +234,7 @@ Examples:
 				console.error("Invalid selection");
 				process.exit(1);
 			}
-			provider = PROVIDERS[index].id as OAuthProvider;
+			provider = PROVIDERS[index].id as OAuthProviderId;
 		}
 		if (!provider) {
 			console.error("No provider selected");

@@ -458,13 +458,12 @@ describe("BTW follow-up lifecycle", () => {
 				});
 			} else {
 				const upsert = BtwHistoryStore.prototype.upsert;
-				vi.spyOn(BtwHistoryStore.prototype, "upsert").mockImplementationOnce(async function (
-					this: BtwHistoryStore,
-					record,
-				) {
-					await gate.pass();
-					await upsert.call(this, record);
-				});
+				vi.spyOn(BtwHistoryStore.prototype, "upsert").mockImplementationOnce(
+					async function (this: BtwHistoryStore, record) {
+						await gate.pass();
+						await upsert.call(this, record);
+					},
+				);
 			}
 			try {
 				panel.press("f");

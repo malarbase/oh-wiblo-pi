@@ -101,7 +101,10 @@ describe("memories/storage", () => {
 			const token = claim.claim.ownershipToken;
 			expect(markGlobalPhase2Failed(db, { ...scope, ownershipToken: token, reason: "strict-fail" })).toBe(false);
 			expect(markGlobalPhase2FailedUnowned(db, { ...scope, reason: "fallback-fail" })).toBe(true);
-			expect(globalJob(db, "status, last_error")).toEqual({ status: "error", last_error: "fallback-fail" });
+			expect(globalJob<{ status: string; last_error: string }>(db, "status, last_error")).toEqual({
+				status: "error",
+				last_error: "fallback-fail",
+			});
 		}));
 
 	test("enqueueGlobalWatermark force-dirties when watermark does not advance", () =>
@@ -111,7 +114,14 @@ describe("memories/storage", () => {
 				"UPDATE jobs SET status = 'done', input_watermark = 100, last_success_watermark = 100, retry_remaining = 0, retry_at = 999 WHERE kind = ? AND job_key = ?",
 			).run(GLOBAL_KIND, GLOBAL_KEY);
 			enqueueGlobalWatermark(db, 80, PROJECT_CWD, watermark);
-			expect(globalJob(db, "input_watermark, last_success_watermark, retry_remaining, retry_at")).toEqual({
+			expect(
+				globalJob<{
+					input_watermark: number;
+					last_success_watermark: number;
+					retry_remaining: number;
+					retry_at: null;
+				}>(db, "input_watermark, last_success_watermark, retry_remaining, retry_at"),
+			).toEqual({
 				input_watermark: 101,
 				last_success_watermark: 100,
 				retry_remaining: 3,

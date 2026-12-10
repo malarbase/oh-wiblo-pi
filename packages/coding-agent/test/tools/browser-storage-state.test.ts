@@ -98,7 +98,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser cookie and storage state helpers",
 		const names = (cookies: { name: string }[]) => cookies.map(cookie => cookie.name);
 		await withTab("state-source", async () => {
 			const tab = "state-source";
-			expect(await call(tab, "cookies")).toEqual(
+			expect(await call<unknown>(tab, "cookies")).toEqual(
 				expect.arrayContaining([
 					expect.objectContaining({
 						name: "server_cookie",
@@ -117,12 +117,12 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser cookie and storage state helpers",
 			await call(tab, "setStorage", "local", "plain", "round-trip");
 			await call(tab, "setStorage", "local", { structured: { enabled: true } });
 			await call(tab, "setStorage", "session", "session-key", "session-value");
-			expect(await call(tab, "storage", "local", { key: "plain" })).toBe("round-trip");
-			expect(await call(tab, "storage", "local")).toMatchObject({
+			expect(await call<unknown>(tab, "storage", "local", { key: "plain" })).toBe("round-trip");
+			expect(await call<unknown>(tab, "storage", "local")).toMatchObject({
 				plain: "round-trip",
 				structured: '{"enabled":true}',
 			});
-			expect(await call(tab, "saveState", "saved-state.json")).toBe(path.join(root, "saved-state.json"));
+			expect(await call<unknown>(tab, "saveState", "saved-state.json")).toBe(path.join(root, "saved-state.json"));
 		});
 
 		await withTab("state-target", async () => {
@@ -130,16 +130,16 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser cookie and storage state helpers",
 			await call(tab, "clearCookies");
 			await call(tab, "clearStorage", "local");
 			await call(tab, "clearStorage", "session");
-			expect(await call(tab, "cookies")).toEqual([]);
-			expect(await call(tab, "storage", "local")).toEqual({});
+			expect(await call<unknown>(tab, "cookies")).toEqual([]);
+			expect(await call<unknown>(tab, "storage", "local")).toEqual({});
 
-			expect(await call(tab, "loadState", "saved-state.json")).toEqual({
+			expect(await call<unknown>(tab, "loadState", "saved-state.json")).toEqual({
 				loadedOrigins: [new URL(pageUrl).origin],
 				skippedOrigins: [],
 			});
 			expect(names(await call<{ name: string }[]>(tab, "cookies"))).toEqual(expect.arrayContaining(IMPORTED));
-			expect(await call(tab, "storage", "local", { key: "plain" })).toBe("round-trip");
-			expect(await call(tab, "storage", "session", { key: "session-key" })).toBe("session-value");
+			expect(await call<unknown>(tab, "storage", "local", { key: "plain" })).toBe("round-trip");
+			expect(await call<unknown>(tab, "storage", "session", { key: "session-key" })).toBe("session-value");
 		});
 	}, 30_000);
 

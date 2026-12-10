@@ -318,22 +318,25 @@ export const BUILTIN_MODE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> = [
 			if (runtime.ctx.goalModeEnabled) return "Plan: blocked by goal mode";
 			return "Plan: off";
 		},
-		handleTui: (command, runtime) => {
+		handleTui: async (command, runtime) => {
 			// Fork: /plan run|list|load dispatch into the plan-file workflow.
 			const sub = parseSubcommand(command.args ?? "");
 			if (sub.verb === "run") {
 				clearSubmittedText(runtime);
-				return runtime.ctx.handlePlanRunCommand(sub.rest);
+				await runtime.ctx.handlePlanRunCommand(sub.rest);
+				return;
 			}
 			if (sub.verb === "list") {
 				clearSubmittedText(runtime);
-				return runtime.ctx.handlePlanListCommand();
+				await runtime.ctx.handlePlanListCommand();
+				return;
 			}
 			if (sub.verb === "load") {
 				clearSubmittedText(runtime);
-				return runtime.ctx.handlePlanLoadCommand(sub.rest);
+				await runtime.ctx.handlePlanLoadCommand(sub.rest);
+				return;
 			}
-			return runPlanMode(command, runtime);
+			await runPlanMode(command, runtime);
 		},
 	},
 	{

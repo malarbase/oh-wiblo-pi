@@ -434,14 +434,14 @@ describe("/mcp auth commands", () => {
 		const placeholders = { clientId: "${MCP_OAUTH_CLIENT_ID}", clientSecret: "${MCP_OAUTH_CLIENT_SECRET}" };
 		await writeEnvServer({ oauth: placeholders });
 		let flowConfig: { clientId?: string; clientSecret?: string } | undefined;
-		vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(async function (
-			this: oauthFlow.MCPOAuthFlow,
-		) {
-			// MCPOAuthFlow keeps its config private; read back what the flow will use.
-			const flow = this as unknown as { config: typeof flowConfig };
-			flowConfig = flow.config;
-			return freshTokens();
-		});
+		vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(
+			async function (this: oauthFlow.MCPOAuthFlow) {
+				// MCPOAuthFlow keeps its config private; read back what the flow will use.
+				const flow = this as unknown as { config: typeof flowConfig };
+				flowConfig = flow.config;
+				return freshTokens();
+			},
+		);
 		try {
 			await reauth();
 

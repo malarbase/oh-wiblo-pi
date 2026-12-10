@@ -1,250 +1,210 @@
 /**
- * Schema-Driven Wizard Component
+ * Generic multi-step wizard driven by {@link WizardField} descriptors.
  *
- * Generic multi-step TUI wizard that takes WizardField descriptors and produces
- * a Record<string, unknown> result. Supports text, number, boolean, enum,
- * array, and record inputs.
+ * The model owns the step state and the current field's draft; the JSX view
+ * draws it with the current TUI nodes. All keys arrive at the view's `onKey`
+ * so the same navigation works whether a field is an input or a choice list.
  */
-import { Container, Input, matchesKey, type SelectItem, SelectList, Spacer, Text } from "@oh-my-pi/pi-tui";
+import { jsx, type JSXNode, type KeyEvent, type PasteEvent, signal, untrack } from "@oh-my-pi/pi-tui";
+import type { TspSpan } from "@oh-my-pi/pi-wire";
 import type { WizardField } from "../../config/schema-introspector";
-import { getSelectListTheme, theme } from "@oh-my-pi/pi-tui/theme";
-import { matchesAppInterrupt } from "@oh-my-pi/pi-tui/keybinding-matchers";
-import { DynamicBorder } from "./dynamic-border";
+import { getKeybindings } from "../../config/keybindings/keybindings";
+import { matchesAppInterrupt, matchesSelectCancel, selectKeyId } from "../../config/keybindings/matchers";
+import { editLine, type LineState } from "../../ui/overlays/settings/line-edit";
 
 export interface SchemaWizardResult {
 	values: Record<string, unknown>;
 	cancelled: boolean;
 }
 
-/**
- * A multi-step wizard driven by WizardField descriptors.
- */
-export class SchemaDrivenWizard extends Container {
-	#fields: WizardField[];
-	#currentIndex = 0;
-	#values: Record<string, unknown> = {};
-	#inputField: Input | null = null;
-	#selectList: SelectList | null = null;
-	#contentContainer: Container;
-	#onComplete: (values: Record<string, unknown>) => void;
-	#onCancel: () => void;
-	#onRender: () => void;
-	#validationError: string | null = null;
+interface Choice {
+	readonly value: string;
+	readonly label: string;
+	readonly description?: string;
+}
+
+const SKIP = "__skip__";
+
+function isText(field: WizardField | undefined): boolean {
+	return (
+		field !== undefined &&
+		(field.type === "text" || field.type === "number" || field.type === "array" || field.type === "record")
+	);
+}
+
+/** Step state for one wizard run. */
+export class SchemaDrivenWizard {
+	readonly rev = signal(0);
+	readonly text = signal("");
+	readonly cursor = signal(0);
+	readonly selected = signal(0);
+	readonly error = signal<string | undefined>(undefined);
+	readonly values: Record<string, unknown> = {};
+	#index = 0;
 
 	constructor(
-		title: string,
-		fields: WizardField[],
-		onComplete: (values: Record<string, unknown>) => void,
-		onCancel: () => void,
-		onRender: () => void,
+		readonly title: string,
+		readonly fields: WizardField[],
+		private readonly onComplete: (values: Record<string, unknown>) => void,
+		private readonly onCancel: () => void,
+		private readonly onChange: () => void = () => {},
 	) {
-		super();
-		this.#fields = fields;
-		this.#onComplete = onComplete;
-		this.#onCancel = onCancel;
-		this.#onRender = onRender;
-
-		this.addChild(new DynamicBorder());
-		this.addChild(new Spacer(1));
-		this.addChild(new Text(theme.bold(theme.fg("accent", title)), 0, 0));
-		this.addChild(new Spacer(1));
-
-		this.#contentContainer = new Container();
-		this.addChild(this.#contentContainer);
-
-		this.addChild(new Spacer(1));
-		this.addChild(new DynamicBorder());
-
-		this.#renderCurrentField();
+		this.#loadField();
 	}
 
-	handleInput(data: string): void {
-		if (matchesAppInterrupt(data)) {
-			this.#onCancel();
-			return;
-		}
+	get index(): number {
+		return this.#index;
+	}
 
-		if (this.#inputField) {
-			if (matchesKey(data, "enter") || matchesKey(data, "return") || data === "\n") {
-				this.#saveAndAdvance();
-				return;
+	get field(): WizardField | undefined {
+		return this.fields[this.#index];
+	}
+
+	get progress(): string {
+		return `Step ${Math.min(this.#index + 1, Math.max(1, this.fields.length))} of ${this.fields.length}`;
+	}
+
+	/** Choices of the current boolean/enum field, with "Skip" for optional ones. */
+	get choices(): Choice[] {
+		const field = this.field;
+		if (!field) return [];
+		const choices: Choice[] =
+			field.type === "enum"
+				? (field.options ?? []).map(option => ({
+						value: option.value,
+						label: option.label,
+						description: option.description,
+					}))
+				: field.type === "boolean"
+					? [
+							{ value: "true", label: "Yes" },
+							{ value: "false", label: "No" },
+						]
+					: [];
+		if (field.required || choices.length === 0) return choices;
+		return [{ value: SKIP, label: "Skip" }, ...choices];
+	}
+
+	/** Route a key through cancellation, selection, submission and text editing. */
+	key(key: KeyEvent): boolean {
+		if (matchesAppInterrupt(key) || matchesSelectCancel(key)) {
+			this.onCancel();
+			return true;
+		}
+		if (!isText(this.field)) {
+			const action = selectKeyId(key);
+			if (action === "up" || action === "down") {
+				const count = this.choices.length;
+				if (count > 0) {
+					const delta = action === "up" ? -1 : 1;
+					this.selected.set((untrack(this.selected) + delta + count) % count);
+					return true;
+				}
 			}
-			this.#inputField.handleInput(data);
-			return;
 		}
-
-		if (this.#selectList) {
-			this.#selectList.handleInput(data);
-			return;
+		if (getKeybindings().matches(key, "tui.input.submit") || key.id === "enter" || key.id === "return") {
+			this.submit();
+			return true;
 		}
+		const field = this.field;
+		if (isText(field)) {
+			const next = editLine({ text: untrack(this.text), cursor: untrack(this.cursor) }, key);
+			if (next) {
+				this.#edit(next);
+				return true;
+			}
+		}
+		return false;
 	}
 
-	#saveAndAdvance(): void {
-		const field = this.#fields[this.#currentIndex];
+	/** Paste into a text field. */
+	paste(text: string): void {
+		if (!isText(this.field)) return;
+		const before = untrack(this.text);
+		const at = untrack(this.cursor);
+		this.#edit({ text: before.slice(0, at) + text + before.slice(at), cursor: at + text.length });
+	}
 
-		if (this.#inputField) {
-			const raw = this.#inputField.getValue().trim();
+	/** Accept the current field and move on (or finish). */
+	submit(): void {
+		const field = this.field;
+		if (!field) {
+			this.onComplete(this.values);
+			return;
+		}
+		if (isText(field)) {
+			const raw = untrack(this.text).trim();
 			if (field.required && !raw) {
-				this.#validationError = "This field is required";
-				this.#renderCurrentField();
+				this.error.set("This field is required");
+				this.#touch();
 				return;
 			}
-			this.#validationError = null;
-			this.#values[field.key] = this.#parseValue(field, raw);
+			this.error.set(undefined);
+			this.values[field.key] = this.#parseValue(field, raw);
+		} else if (field.type === "boolean" || field.type === "enum") {
+			const choice = this.choices[untrack(this.selected)];
+			if (choice && choice.value !== SKIP) {
+				this.values[field.key] = field.type === "boolean" ? choice.value === "true" : choice.value;
+			}
+			this.error.set(undefined);
 		}
-
 		this.#advance();
 	}
 
-	#advance(): void {
-		this.#currentIndex++;
+	#edit(next: LineState): void {
+		this.text.set(next.text);
+		this.cursor.set(next.cursor);
+		this.#touch();
+	}
 
-		// Skip fields whose conditions are not met
-		while (this.#currentIndex < this.#fields.length) {
-			const nextField = this.#fields[this.#currentIndex];
-			if (nextField.condition && !nextField.condition(this.#values)) {
-				this.#currentIndex++;
+	#touch(): void {
+		this.rev.set(untrack(this.rev) + 1);
+		this.onChange();
+	}
+
+	#advance(): void {
+		this.#index++;
+		while (this.#index < this.fields.length) {
+			const next = this.fields[this.#index]!;
+			if (next.condition && !next.condition(this.values)) {
+				this.#index++;
 				continue;
 			}
 			break;
 		}
-
-		if (this.#currentIndex >= this.#fields.length) {
-			this.#onComplete(this.#values);
+		if (this.#index >= this.fields.length) {
+			this.onComplete(this.values);
 			return;
 		}
-
-		this.#renderCurrentField();
+		this.#loadField();
 	}
 
-	#renderCurrentField(): void {
-		this.#contentContainer.clear();
-		this.#inputField = null;
-		this.#selectList = null;
-
-		const field = this.#fields[this.#currentIndex];
-		if (!field) {
-			this.#contentContainer.addChild(
-				new Text(theme.fg("error", "Schema error: no fields to display. Check provider configuration."), 0, 0),
-			);
-			this.#onRender();
-			return;
-		}
-
-		// Label
-		this.#contentContainer.addChild(new Text(theme.bold(theme.fg("text", field.label)), 0, 0));
-		this.#contentContainer.addChild(new Spacer(1));
-
-		// Description
-		if (field.description) {
-			this.#contentContainer.addChild(new Text(theme.fg("muted", field.description), 0, 0));
-			this.#contentContainer.addChild(new Spacer(1));
-		}
-
-		switch (field.type) {
-			case "text":
-			case "number": {
-				this.#inputField = new Input();
-				if (field.defaultValue !== undefined) {
-					this.#inputField.setValue(String(field.defaultValue));
-				}
-				this.#contentContainer.addChild(this.#inputField);
-				break;
-			}
-			case "boolean": {
-				const items: SelectItem[] = [
-					{ value: "true", label: "Yes" },
-					{ value: "false", label: "No" },
-				];
-				if (!field.required) {
-					items.unshift({ value: "__skip__", label: "Skip" });
-				}
-				this.#selectList = new SelectList(items, items.length, getSelectListTheme());
-				const defaultValue = field.defaultValue ?? false;
-				const idx = items.findIndex(i => i.value === String(defaultValue));
-				if (idx !== -1) this.#selectList.setSelectedIndex(idx);
-				this.#selectList.onSelect = item => {
-					if (item.value !== "__skip__") {
-						this.#values[field.key] = item.value === "true";
-					}
-					this.#advance();
-				};
-				this.#selectList.onCancel = () => this.#onCancel();
-				this.#contentContainer.addChild(this.#selectList);
-				break;
-			}
-			case "enum": {
-				const items: SelectItem[] =
-					field.options?.map((o: { value: string; label: string; description?: string }) => ({
-						value: o.value,
-						label: o.label,
-						description: o.description,
-					})) ?? [];
-				if (!field.required) {
-					items.unshift({ value: "__skip__", label: "Skip" });
-				}
-				this.#selectList = new SelectList(items, Math.min(items.length, 10), getSelectListTheme());
-				if (field.defaultValue !== undefined) {
-					const idx = items.findIndex(i => i.value === String(field.defaultValue));
-					if (idx !== -1) this.#selectList.setSelectedIndex(idx);
-				}
-				this.#selectList.onSelect = item => {
-					if (item.value !== "__skip__") {
-						this.#values[field.key] = item.value;
-					}
-					this.#advance();
-				};
-				this.#selectList.onCancel = () => this.#onCancel();
-				this.#contentContainer.addChild(this.#selectList);
-				break;
-			}
-			case "object": {
-				this.#contentContainer.addChild(
-					new Text(theme.fg("warning", "Nested object configuration not yet supported in wizard"), 0, 0),
-				);
-				break;
-			}
-			case "array":
-			case "record": {
-				this.#inputField = new Input();
-				if (field.defaultValue !== undefined) {
-					this.#inputField.setValue(JSON.stringify(field.defaultValue));
-				}
-				this.#contentContainer.addChild(this.#inputField);
-				break;
+	#loadField(): void {
+		const field = this.field;
+		this.selected.set(0);
+		if (field && (field.type === "boolean" || field.type === "enum")) {
+			const value = field.type === "boolean" ? (field.defaultValue ?? false) : field.defaultValue;
+			if (value !== undefined) {
+				const index = this.choices.findIndex(choice => choice.value === String(value));
+				if (index !== -1) this.selected.set(index);
 			}
 		}
-
-		this.#contentContainer.addChild(new Spacer(1));
-
-		// Validation error
-		if (this.#validationError) {
-			this.#contentContainer.addChild(new Text(theme.fg("error", `✗ ${this.#validationError}`), 0, 0));
-			this.#contentContainer.addChild(new Spacer(1));
-		}
-
-		// Progress
-		const progress = `Step ${this.#currentIndex + 1} of ${this.#fields.length}`;
-		this.#contentContainer.addChild(new Text(theme.fg("dim", progress), 0, 0));
-
-		// Hint
-		if (!field.required) {
-			this.#contentContainer.addChild(
-				new Text(theme.fg("dim", "[Enter to continue, Esc to cancel, optional field]"), 0, 0),
-			);
-		} else {
-			this.#contentContainer.addChild(new Text(theme.fg("dim", "[Enter to continue, Esc to cancel]"), 0, 0));
-		}
-
-		this.#onRender();
+		const initial =
+			field?.defaultValue === undefined
+				? ""
+				: field.type === "array" || field.type === "record"
+					? JSON.stringify(field.defaultValue)
+					: String(field.defaultValue);
+		this.text.set(initial);
+		this.cursor.set(initial.length);
+		this.error.set(undefined);
+		this.#touch();
 	}
 
 	#parseValue(field: WizardField, raw: string): unknown {
 		switch (field.type) {
 			case "number":
 				return Number(raw) || 0;
-			case "boolean":
-				return raw === "true";
 			case "array":
 			case "record":
 				try {
@@ -256,4 +216,75 @@ export class SchemaDrivenWizard extends Container {
 				return raw;
 		}
 	}
+}
+
+function line(text: string, tone?: TspSpan["s"]): JSXNode {
+	return jsx("text", { spans: tone ? [{ s: tone, t: text }] : [{ t: text }], wrap: "word" });
+}
+
+/** Draw the current field of `model` inside a sheet. */
+export function SchemaDrivenWizardView(props: { readonly model: SchemaDrivenWizard }): JSXNode {
+	const model = props.model;
+	const fieldView = (): JSXNode[] => {
+		model.rev();
+		const field = model.field;
+		if (!field) {
+			return [line("Schema error: no fields to display. Check provider configuration.", "error")];
+		}
+		const choices = model.choices;
+		const label: JSXNode[] = [line(field.label, "accent")];
+		if (field.description) label.push(line(field.description, "muted"));
+		const parts: JSXNode[] = [jsx("col", { key: "label", gap: "xs", children: label })];
+		if (field.type === "object") {
+			parts.push(line("Nested object configuration not yet supported in wizard", "warning"));
+		} else if (choices.length > 0) {
+			parts.push(
+				jsx("list", {
+					key: "choices",
+					selected: () => {
+						model.rev();
+						return String(untrack(model.selected));
+					},
+					children: choices.map((choice, index) =>
+						jsx("item", { key: String(index), label: choice.label, detail: choice.description }),
+					),
+				}),
+			);
+		} else {
+			parts.push(
+				jsx("input", {
+					key: "field",
+					prompt: "> ",
+					text: () => {
+						model.rev();
+						return untrack(model.text);
+					},
+					cursor: () => {
+						model.rev();
+						return untrack(model.cursor);
+					},
+					sendable: false,
+				}),
+			);
+		}
+		const error = untrack(model.error);
+		if (error) parts.push(line(`✗ ${error}`, "error"));
+		parts.push(line(model.progress, "muted"));
+		parts.push(
+			line(
+				field.required ? "[Enter to continue, Esc to cancel]" : "[Enter to continue, Esc to cancel, optional field]",
+				"muted",
+			),
+		);
+		return parts;
+	};
+	return jsx("col", {
+		role: "omp.providerWizard.field",
+		onKey: (key: KeyEvent) => model.key(key),
+		onPaste: (paste: PasteEvent) => {
+			model.paste(paste.text);
+			return true;
+		},
+		children: fieldView,
+	});
 }

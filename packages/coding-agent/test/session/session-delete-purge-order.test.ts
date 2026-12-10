@@ -171,13 +171,15 @@ describe("deleteSessionWithArtifacts purge order", () => {
 
 		failDeletePath.current = artifactPath;
 		await expect(storage.deleteSessionWithArtifacts(sessionPath, dbs)).rejects.toThrow("sql delete failed");
-		expect(await raw.unsafe("SELECT path FROM omp_session_files ORDER BY path")).toEqual([{ path: artifactPath }]);
+		const rows = await raw.unsafe<{ path: string }[]>("SELECT path FROM omp_session_files ORDER BY path");
+		expect([...rows]).toEqual([{ path: artifactPath }]);
 		expect(stores()).toEqual({ history: ["other prompt"], stats: [keepPath] });
 
 		// Clearing the fault lets a retry finish removing the remaining artifact; rows stay purged.
 		failDeletePath.current = undefined;
 		await storage.deleteSessionWithArtifacts(sessionPath, dbs);
-		expect(await raw.unsafe("SELECT path FROM omp_session_files ORDER BY path")).toEqual([]);
+		const remainingRows = await raw.unsafe<{ path: string }[]>("SELECT path FROM omp_session_files ORDER BY path");
+		expect([...remainingRows]).toEqual([]);
 		expect(stores()).toEqual({ history: ["other prompt"], stats: [keepPath] });
 	});
 

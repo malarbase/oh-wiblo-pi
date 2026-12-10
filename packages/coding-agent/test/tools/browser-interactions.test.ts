@@ -242,19 +242,19 @@ addEventListener("keyup", event => log.push("keyup:" + event.key), true);
 				),
 			).toMatch(/^tab\.clickAt\(\) timed out after \d+ms/);
 			// The press was already on its way; it is released off the target, so the button never sees a click.
-			expect(await run(readLog)).toEqual(["down", "up"]);
+			expect(await run<unknown>(readLog)).toEqual(["down", "up"]);
 		});
 	}, 40_000);
 
 	test("an already-dispatched release can click after timeout, but no later click in the sequence is sent", async () => {
 		await withGestureTab(async run => {
 			await run(`await tab.evaluate(() => { window.blockUpMs = ${BLOCK_MS}; });`);
-			expect(await run(attempt("tab.clickAt(80, 40, { count: 2 })"), BLOCKED_CELL_S)).toMatch(
+			expect(await run<unknown>(attempt("tab.clickAt(80, 40, { count: 2 })"), BLOCKED_CELL_S)).toMatch(
 				/^tab\.clickAt\(\) timed out after \d+ms/,
 			);
 			// Chrome already owns the first release; cancellation cannot recall it, but prevents the second press.
-			expect(await run(readLog)).toEqual(["down", "up", "click"]);
-			expect(await run(attempt("tab.clickAt(80, 40)"))).toBe("done");
+			expect(await run<unknown>(readLog)).toEqual(["down", "up", "click"]);
+			expect(await run<unknown>(attempt("tab.clickAt(80, 40)"))).toBe("done");
 		});
 	}, 40_000);
 
@@ -276,9 +276,9 @@ addEventListener("keyup", event => log.push("keyup:" + event.key), true);
 		async (_label, code, timedOut, next) => {
 			await withGestureTab(async run => {
 				await run(blockNextInput);
-				expect(await run(code, BLOCKED_CELL_S)).toMatch(timedOut);
-				expect(await run(readLog)).toEqual(["down", "up"]);
-				expect(await run(attempt(next))).toBe("done");
+				expect(await run<unknown>(code, BLOCKED_CELL_S)).toMatch(timedOut);
+				expect(await run<unknown>(readLog)).toEqual(["down", "up"]);
+				expect(await run<unknown>(attempt(next))).toBe("done");
 			});
 		},
 		40_000,
@@ -293,8 +293,8 @@ addEventListener("keyup", event => log.push("keyup:" + event.key), true);
 		async (_label, call, modifier) => {
 			await withGestureTab(async run => {
 				await run(blockNextInput);
-				expect(await run(attempt(call), BLOCKED_CELL_S)).toMatch(/ timed out after \d+ms/);
-				expect(await run(readLog)).toEqual([`keydown:${modifier}`, `keyup:${modifier}`]);
+				expect(await run<unknown>(attempt(call), BLOCKED_CELL_S)).toMatch(/ timed out after \d+ms/);
+				expect(await run<unknown>(readLog)).toEqual([`keydown:${modifier}`, `keyup:${modifier}`]);
 			});
 		},
 		40_000,
@@ -302,12 +302,12 @@ addEventListener("keyup", event => log.push("keyup:" + event.key), true);
 
 	test("refuses a drag while the button is held (leaving the hold alone) and a click count below one", async () => {
 		await withGestureTab(async run => {
-			expect(await run(attempt("tab.clickAt(80, 40, { count: 0 })"))).toContain("positive number of times");
-			expect(await run(readLog)).toEqual([]);
+			expect(await run<unknown>(attempt("tab.clickAt(80, 40, { count: 0 })"))).toContain("positive number of times");
+			expect(await run<unknown>(readLog)).toEqual([]);
 			await run("await tab.mouseMove(80, 40); await tab.mouseDown();");
-			expect(await run(attempt(`tab.drag("#from", "#to")`))).toContain("'left' is already pressed");
-			expect(await run(readLog)).toEqual(["down"]);
-			expect(await run(attempt("tab.mouseUp()"))).toBe("done");
+			expect(await run<unknown>(attempt(`tab.drag("#from", "#to")`))).toContain("'left' is already pressed");
+			expect(await run<unknown>(readLog)).toEqual(["down"]);
+			expect(await run<unknown>(attempt("tab.mouseUp()"))).toBe("done");
 		});
 	}, 40_000);
 
@@ -321,7 +321,7 @@ addEventListener("keyup", event => log.push("keyup:" + event.key), true);
 				(error: unknown) => (error instanceof Error ? error.message : String(error)),
 			);
 			expect(timedOut).toContain("Browser code execution timed out");
-			expect(await run(readLog)).toEqual(["down", "up"]);
+			expect(await run<unknown>(readLog)).toEqual(["down", "up"]);
 		});
 	}, 40_000);
 });
@@ -344,7 +344,7 @@ await tab.evaluate(() => {
 });
 await tab.drag("#link", { x: 200, y: 100, css: true });
 return { fragments, clicked, ternHit, dragStarts: await tab.evaluate(() => window.dragStarts) };`;
-		expect(await runInTab(wrappedHtml, code)).toEqual({
+		expect(await runInTab<unknown>(wrappedHtml, code)).toEqual({
 			fragments: 2,
 			clicked: ["link"],
 			ternHit: "link",
@@ -378,7 +378,7 @@ const tern = await tab.evaluate(async () => {
 	return { open: await aim("#open-inner"), covered: await aim("#covered-inner") };
 });
 return { open, covered, clicked: await tab.evaluate(() => window.clicked), tern };`;
-		expect(await runInTab(slottedHtml, code)).toEqual({
+		expect(await runInTab<unknown>(slottedHtml, code)).toEqual({
 			open: "clicked",
 			covered:
 				'tab.click("pierce/#covered-inner") blocked: covered by <div#overlay>; pass { waitUnobscured: ms } to wait for it to clear',
@@ -404,7 +404,7 @@ return {
 	lockedOnFocus: await tab.value("#locksOnFocus"),
 	other: await tab.value("#other"),
 };`;
-		expect(await runInTab(lockedHtml, code, 25)).toEqual({
+		expect(await runInTab<unknown>(lockedHtml, code, 25)).toEqual({
 			fillDisabled: "Cannot fill a disabled element",
 			fillReadOnly: "Cannot fill a read-only element",
 			typeDisabled: "Cannot type into a disabled element",
@@ -423,7 +423,7 @@ return {
 <script>document.querySelector("#other").focus();</script>`;
 		const code = `const refused = await tab.type("#name", "abc").then(() => "", error => error.message);
 return { refused, name: await tab.value("#name"), other: await tab.value("#other") };`;
-		expect(await runInTab(html, code, 25)).toEqual({
+		expect(await runInTab<unknown>(html, code, 25)).toEqual({
 			refused: expect.stringContaining("did not take focus"),
 			name: "",
 			other: "",
@@ -440,7 +440,7 @@ root.querySelector("#name").addEventListener("focus", () => { root.querySelector
 </script>`;
 		const code = `const refused = await tab.type("#host >>> #name", "abc").then(() => "", error => error.message);
 return { refused, code: await tab.evaluate(() => document.querySelector("#host").shadowRoot.querySelector("#code").value) };`;
-		expect(await runInTab(html, code, 25)).toEqual({
+		expect(await runInTab<unknown>(html, code, 25)).toEqual({
 			refused: expect.stringContaining("did not take focus"),
 			code: "",
 		});
@@ -452,7 +452,7 @@ return { refused, code: await tab.evaluate(() => document.querySelector("#host")
 <script>document.querySelector("#modal").showModal(); document.querySelector("#code").focus();</script>`;
 		const code = `const refused = await tab.type("#name", "abc").then(() => "", error => error.message);
 return { refused, name: await tab.value("#name"), code: await tab.value("#code") };`;
-		expect(await runInTab(html, code, 25)).toEqual({
+		expect(await runInTab<unknown>(html, code, 25)).toEqual({
 			refused: expect.stringContaining("covered by <dialog#modal>"),
 			name: "",
 			code: "",
@@ -528,7 +528,7 @@ const tern = await aim("#name", ["fill", "type", "press"]);
 return { ...refused, received: await tab.evaluate(() => window.received), name: await tab.value("#name"), tern };`;
 		const modal = '<dialog#modal> saying "Stay signed in"; its buttons: "Stay signed in"';
 		const framed = '<dialog#framed> saying "OK"; its buttons: "OK"';
-		expect(await runInTab(modalHtml, code, 30)).toEqual({
+		expect(await runInTab<unknown>(modalHtml, code, 30)).toEqual({
 			disabledPress: 'tab.press("Enter", { selector: "#off" }) blocked: the element is disabled',
 			banner: {
 				fill: "sent",
@@ -573,7 +573,7 @@ return { ...refused, received: await tab.evaluate(() => window.received), name: 
 			expect(blocked).toContain("waitUnobscured");
 			// The page's own timer takes the backdrop away while the click waits: the wait itself is what is tested.
 			expect(
-				await run(`await tab.evaluate(() => setTimeout(() => document.querySelector(".modal-backdrop").remove(), 800));
+				await run<unknown>(`await tab.evaluate(() => setTimeout(() => document.querySelector(".modal-backdrop").remove(), 800));
 await tab.click("#target", { waitUnobscured: 10_000 });
 return await tab.evaluate(() => window.clicks);`),
 			).toBe(1);
@@ -609,7 +609,7 @@ await wait(1_000);
 return { seen, listed: await tab.pageDialogs() };`;
 			const result = await invoke({ action: "run", code, timeout: 20 });
 			const finishedAt = Date.now();
-			expect(valueFrom(result)).toEqual({
+			expect(valueFrom<unknown>(result)).toEqual({
 				seen: ["Session expires soon Stay"],
 				listed: [{ selector: "#timeout", text: "Session expires soon Stay", buttons: ["Stay"] }],
 			});
@@ -653,7 +653,7 @@ document.querySelector("#drop").addEventListener("drop", event => {
 		await withTab(html, async ({ run, invoke }) => {
 			const call = async (method: string, ...args: unknown[]) =>
 				valueFrom<unknown>(await invoke({ action: "call", chain: [{ method, args }] }));
-			expect(await run(`return await tab.click("#covered").then(() => "clicked", error => error.message);`)).toBe(
+			expect(await run<unknown>(`return await tab.click("#covered").then(() => "clicked", error => error.message);`)).toBe(
 				'tab.click("#covered") blocked: covered by <div#overlay>; pass { waitUnobscured: ms } to wait for it to clear',
 			);
 			await call("evaluate", "document.querySelector('#overlay').remove()");
@@ -907,7 +907,7 @@ const inner = await tab.frame("#inner");
 await inner.press("${SHORTCUT}+a", { selector: "#deep" });
 const frame = await selection(inner, "#deep");
 return { page, spelled, shifted, replaced: await tab.value("#field"), frame, optioned: await tab.value("#paste") };`;
-		expect(await runInTab(comboHtml, code)).toEqual({
+		expect(await runInTab<unknown>(comboHtml, code)).toEqual({
 			page: [0, 11],
 			spelled: [0, 11],
 			shifted: [2, 3],
@@ -926,7 +926,7 @@ await tab.clipboardCopy();
 await tab.focus("#paste");
 await tab.clipboardPaste();
 return await tab.value("#paste");`;
-			expect(await runInTab(comboHtml, code)).toBe("hello world");
+			expect(await runInTab<unknown>(comboHtml, code)).toBe("hello world");
 		},
 		30_000,
 	);
@@ -941,7 +941,7 @@ for (const box of [msg, composer]) box.addEventListener("keydown", event => { if
 		const code = `await tab.fill("#msg", "a\\nb");
 await tab.fill("#composer", "line one\\nline two");
 return { value: await tab.value("#msg"), text: await tab.text("#composer"), sent: await tab.evaluate(() => window.sent) };`;
-		expect(await runInTab(html, code, 25)).toEqual({ value: "a\nb", text: "line one\nline two", sent: [] });
+		expect(await runInTab<unknown>(html, code, 25)).toEqual({ value: "a\nb", text: "line one\nline two", sent: [] });
 	}, 40_000);
 
 	test("fill ends with key events on the field for pages that search on them, typing nothing twice", async () => {
@@ -969,7 +969,7 @@ await tab.fill("#opens", " ");
 await tab.fill("#hops", "x");
 const flip = await tab.fill("#flip", "x").then(() => "", error => error.message);
 return { boxKeys, results, flip, events: await tab.evaluate(() => window.events) };`;
-		expect(await runInTab(html, code, 25)).toEqual({
+		expect(await runInTab<unknown>(html, code, 25)).toEqual({
 			results: "to base64 active:false",
 			flip: expect.stringContaining("could not verify the value"),
 			events: [
@@ -1015,7 +1015,7 @@ field.addEventListener("change", () => reported.push("change:" + field.value));
 // A field that is already empty has nothing to report.
 await tab.fill("#q", "");
 return { value: await tab.value("#q"), reported: await tab.evaluate(() => window.reported) };`;
-		expect(await runInTab(clearedHtml, code, 25)).toEqual({ value: "", reported: ["input:", "change:"] });
+		expect(await runInTab<unknown>(clearedHtml, code, 25)).toEqual({ value: "", reported: ["input:", "change:"] });
 	}, 40_000);
 
 	test("reports when Chromium text input is blocked, redirected, or only partly typed", async () => {
@@ -1039,7 +1039,7 @@ return {
 };`;
 		const mismatch = expect.stringContaining("did not retain the requested value");
 		const unfocused = expect.stringContaining("did not take focus");
-		expect(await runInTab(html, code)).toEqual({
+		expect(await runInTab<unknown>(html, code)).toEqual({
 			blockedFill: mismatch,
 			partialType: mismatch,
 			frameType: mismatch,
@@ -1096,7 +1096,7 @@ return {
   checked: await tab.evaluate(() => document.querySelector("#fixed-check").checked),
   events: await tab.evaluate(() => window.events),
 };`;
-		expect(await runInTab(html, code)).toEqual({
+		expect(await runInTab<unknown>(html, code)).toEqual({
 			fixed: expect.stringContaining("did not retain the requested value"),
 			clear: expect.stringContaining("did not retain the requested value"),
 			fixedCheck: expect.stringContaining("did not become unchecked"),
@@ -1127,7 +1127,7 @@ await tab.fill("#email", " a@b , c@d ");
 const reset = await tab.fill("#date", "2026-10-12").then(() => "", error => error.message);
 const resetNumber = await tab.fill("#reset-number", " +.5 ").then(() => "", error => error.message);
 return [decimal, exponent, malformed, await tab.value("#text"), await tab.value("#email"), await tab.value("#date"), reset, resetNumber];`;
-		expect(await runInTab(html, code)).toEqual([
+		expect(await runInTab<unknown>(html, code)).toEqual([
 			".5",
 			"1e+2",
 			expect.stringContaining("did not retain the requested value"),
@@ -1169,7 +1169,7 @@ render();
 const filled = await tab.evaluate(() => window.model);
 await tab.fill("#editor", "");
 return { filled, cleared: await tab.evaluate(() => window.model) };`;
-		expect(await runInTab(editorHtml, code, 25)).toEqual({ filled: "new query", cleared: "" });
+		expect(await runInTab<unknown>(editorHtml, code, 25)).toEqual({ filled: "new query", cleared: "" });
 	}, 40_000);
 
 	test("fills an editor that applies input at the selection it read once after focus", async () => {
@@ -1198,7 +1198,7 @@ editor.addEventListener("beforeinput", event => {
 </script>`;
 		const code = `await tab.fill("#editor", "new query");
 return await tab.evaluate(() => window.model);`;
-		expect(await runInTab(syncedHtml, code, 25)).toBe("new query");
+		expect(await runInTab<unknown>(syncedHtml, code, 25)).toBe("new query");
 	}, 40_000);
 
 	test("an empty fill deletes every content of an editing host and nothing outside an element inside one", async () => {
@@ -1216,7 +1216,7 @@ return {
 	hidden: await tab.evaluate(() => document.querySelector("#hidden").textContent),
 	host: await tab.text("#host"),
 };`;
-		expect(await runInTab(clearHtml, code, 25)).toEqual({ images: 0, hidden: "", host: "keepthis" });
+		expect(await runInTab<unknown>(clearHtml, code, 25)).toEqual({ images: 0, hidden: "", host: "keepthis" });
 	}, 40_000);
 
 	test("refuses to fill a contenteditable whose focus handler moves focus off it, but follows a host handing focus inside", async () => {
@@ -1257,7 +1257,7 @@ await editor.fill("new");
 const filled = await tab.evaluate(() => window.closedEditor.textContent);
 await editor.fill("");
 return { filled, cleared: await tab.evaluate(() => window.closedEditor.textContent) };`;
-		expect(await runInTab(closedHtml, code, 25)).toEqual({ filled: "new", cleared: "" });
+		expect(await runInTab<unknown>(closedHtml, code, 25)).toEqual({ filled: "new", cleared: "" });
 	}, 40_000);
 
 	test("fills colour, date, time and range inputs with their value instead of typing into them", async () => {
@@ -1364,7 +1364,7 @@ const refused = await tab.fill("#date", "12/10/2026").then(() => "", error => er
 // An input nothing has written to still takes its value from the attribute.
 await tab.evaluate(() => document.querySelector("#date").setAttribute("value", "2020-01-01"));
 return { colors, color: await tab.value("#color"), refused, date: await tab.value("#date") };`;
-		expect(await runInTab(html, code)).toEqual({
+		expect(await runInTab<unknown>(html, code)).toEqual({
 			colors: [
 				"#ff0000",
 				"#a14203",
@@ -1402,7 +1402,7 @@ return { colors, color: await tab.value("#color"), refused, date: await tab.valu
 		async (_label, url, value, expected) => {
 			const code = `const refused = await tab.fill("#date", ${JSON.stringify(value)}).then(() => "", error => error.message);
 return { refused, date: await tab.value("#date") };`;
-			expect(await runInTab({ url }, code)).toEqual(expected);
+			expect(await runInTab<unknown>({ url }, code)).toEqual(expected);
 		},
 		30_000,
 	);
@@ -1434,7 +1434,7 @@ const main = await tab.id(elements.find(element => element.name === "Volume").id
 await main.fill("7");
 await tab.fill("#volume", "3");
 return await tab.evaluate(() => ({ customized: Object.getPrototypeOf(document.querySelector("#volume")) !== HTMLInputElement.prototype, seen: window.seen }));`;
-		expect(await runInTab(trackerHtml, code)).toEqual({ customized: true, seen: ["7", "3"] });
+		expect(await runInTab<unknown>(trackerHtml, code)).toEqual({ customized: true, seen: ["7", "3"] });
 	}, 30_000);
 
 	test("fills a customized built-in picker without running the page class's own constructor or value accessor", async () => {
@@ -1459,7 +1459,7 @@ return {
   calls: await tab.evaluate(() => window.calls),
   made: await tab.evaluate(() => window.made),
 };`;
-		expect(await runInTab(accessorHtml, code)).toEqual({ customized: true, values: ["3", "7"], calls: [], made: 1 });
+		expect(await runInTab<unknown>(accessorHtml, code)).toEqual({ customized: true, values: ["3", "7"], calls: [], made: 1 });
 	}, 30_000);
 
 	// Backgrounded headless tabs deliver no animation frames, which stalls every Puppeteer `Locator` precondition
@@ -1484,7 +1484,7 @@ return {
 	clicked: await inner.attr("#go", "data-clicked"),
 	textClicked: await tab.attr("#top", "data-clicked"),
 };`;
-		expect(await runInTab(starvedHtml, code, 25)).toEqual({
+		expect(await runInTab<unknown>(starvedHtml, code, 25)).toEqual({
 			page: "typed",
 			frame: "nested",
 			editable: "replaced",
@@ -1527,7 +1527,7 @@ const state = await tab.evaluate(() => ({
 	links: window.links,
 }));
 return { ...state, nested, shadowed, rightClick };`;
-		expect(await runInTab(customHtml, code)).toEqual({
+		expect(await runInTab<unknown>(customHtml, code)).toEqual({
 			faded: true,
 			covered: true,
 			terms: true,
@@ -1558,7 +1558,7 @@ return {
     document.querySelector("#switch").getAttribute("aria-checked"),
     document.querySelector("#radio").checked]),
 };`;
-		expect(await runInTab(html, code)).toEqual({
+		expect(await runInTab<unknown>(html, code)).toEqual({
 			cancelled: expect.stringContaining("did not become checked"),
 			fixed: expect.stringContaining("did not become checked"),
 			radio: expect.stringContaining("did not become unchecked"),
@@ -1590,7 +1590,7 @@ return await tab.evaluate(() => ({
 	changes: window.changes,
 }));`;
 		// One trusted change per click: each one really reached its input.
-		expect(await runInTab(radiosHtml, code)).toEqual({ leave: "paternity", agree: true, changes: 3 });
+		expect(await runInTab<unknown>(radiosHtml, code)).toEqual({ leave: "paternity", agree: true, changes: 3 });
 	}, 30_000);
 
 	test("scrolls below-the-fold text matches into view and clicks shadow-DOM buttons", async () => {
@@ -1626,7 +1626,7 @@ await tab.click("text/Save");
 await tab.evaluate(() => window.scrollTo(0, 0));
 await tab.click("pierce/#inner-save");
 return { blocked, afterSnippets, final: await tab.evaluate(() => window.clicks) };`;
-		expect(await runInTab(textHtml, code, 30)).toEqual({
+		expect(await runInTab<unknown>(textHtml, code, 30)).toEqual({
 			blocked: expect.stringContaining("covered by <div#text-overlay>"),
 			afterSnippets: { sliver: 1, snippets: 1, save: 0 },
 			final: { sliver: 1, snippets: 1, save: 2 },
@@ -1657,7 +1657,7 @@ for (const [name, html] of Object.entries(${JSON.stringify(fixtures)})) {
 	picks[name] = await tab.click("text/Pick").then(() => tab.evaluate(() => window.picks), error => String(error));
 }
 return picks;`;
-		expect(await runInTab({ url: "about:blank" }, code)).toEqual({
+		expect(await runInTab<unknown>({ url: "about:blank" }, code)).toEqual({
 			clipped: ["visible:0"],
 			strip: ["strip"],
 			covered: ["overlay"],
@@ -1932,7 +1932,7 @@ await inner.evaluate(${JSON.stringify(record)});
 await inner.click("#menu", { button: "right" });
 return [handle, await tab.evaluate(() => window.presses), await inner.evaluate(() => window.presses)];`;
 		const sequence = ["mousedown:2", "contextmenu:2", "mousedown:0", "mousedown:0", "dblclick:0"];
-		expect(await runInTab(menuHtml, code)).toEqual([sequence, sequence, ["mousedown:2", "contextmenu:2"]]);
+		expect(await runInTab<unknown>(menuHtml, code)).toEqual([sequence, sequence, ["mousedown:2", "contextmenu:2"]]);
 	}, 30_000);
 
 	// A trapped button takes no clicks, and the page rebuilds the list once a click scrolls the button to the middle

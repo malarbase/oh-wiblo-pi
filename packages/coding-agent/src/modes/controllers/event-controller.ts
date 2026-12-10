@@ -28,16 +28,12 @@ import { detectCacheInvalidation } from "../../session/transcript/cache-invalida
 import { assistantMessageLinkTargets, refreshAssistantMessageLinkTargets } from "../../session/transcript/link-targets";
 import { formatApprovalPrompt, resolveApproval, sessionApprovalScope } from "../../tools/approval";
 import { getApprovalGrants } from "../../tools/approval-cache";
-import { recoverAskQuestions } from "../../tools/ask";
-import { previewLine, PREVIEW_LIMITS, TRUNCATE_LENGTHS } from "@oh-my-pi/pi-tui/render/render-utils";
 import { PROPOSE_DEVICE_NAME, type ResolveDetails, writeDeviceDispatch } from "../../tools/resolve";
 
 import type { AskFollowupDetails } from "../../tools/ask-followup-question";
 import { nextActionableTask } from "../../tools/todo";
 import { SpeechEnhancer } from "../../tts/speech-enhancer";
 import { vocalizer } from "../../tts/vocalizer";
-import { canonicalizeMessage } from "@oh-my-pi/pi-tui/chat/thinking-display";
-import { type RunStatus, setRunStatus } from "../../utils/run-status";
 import { setTerminalTitleState } from "../../utils/title-generator";
 import {
 	groupedReadUsageCallIds,
@@ -73,8 +69,6 @@ import { PROPOSE_COMMAND_NAME } from "../../tools/details/resolve";
 import type { TodoPhase } from "../../tools/details/todo";
 import { proposeDispatchDetails } from "../../tools/resolve";
 import { cfgSpeechEnabled, cfgSpeechMode } from "../../tts/settings";
-import { SpeechEnhancer } from "../../tts/speech-enhancer";
-import { vocalizer } from "../../tts/vocalizer";
 import type { TranscriptBlock } from "../../ui/shell";
 import { toolEditMode } from "../../ui/tools/edit";
 import { PREVIEW_LIMITS, previewLine, TRUNCATE_LENGTHS } from "../../utils/render-utils";
@@ -204,12 +198,12 @@ function planApprovalDetails(value: unknown): PlanApprovalDetails | undefined {
 		typeof value.title === "string" &&
 		typeof value.planExists === "boolean"
 	) {
+		const finalPlanFilePath = "finalPlanFilePath" in value ? value.finalPlanFilePath : undefined;
 		return {
 			planFilePath: value.planFilePath,
 			title: value.title,
 			planExists: value.planExists,
-			...(typeof value.finalPlanFilePath === "string"
-				? { finalPlanFilePath: value.finalPlanFilePath } : {}),
+			...(typeof finalPlanFilePath === "string" ? { finalPlanFilePath } : {}),
 		};
 	}
 	return undefined;

@@ -11,7 +11,8 @@ export async function addProviderToModelsConfig(providerName: string, config: Re
 		throw new Error(`Invalid provider config: ${parsed.summary}`);
 	}
 
-	const existing = ModelsConfigFile.loadOrDefault();
+	// The schema has no required fields, so a missing file is an empty config.
+	const existing = ModelsConfigFile.load() ?? {};
 	const providers: NonNullable<ModelsConfig["providers"]> = {
 		...(existing.providers ?? {}),
 		[providerName]: parsed,

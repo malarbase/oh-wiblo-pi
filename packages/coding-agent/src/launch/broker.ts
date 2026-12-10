@@ -1,47 +1,535 @@
+import type { Dirent } from "node:fs";
 import * as fs from "node:fs/promises";
 // node:net only serves the TCP readiness probe for user daemons (`connectPort`).
 import * as net from "node:net";
 import * as os from "node:os";
 import * as path from "node:path";
-import { FileLock, IpcConnection, IpcServer, Process, type PtyRunResult, PtySession } from "@oh-my-pi/pi-natives";
+import {
+	FileLock,
+	IpcConnection,
+	IpcServer,
+	Process,
+	type PtyRunResult,
+	PtySession,
+	ipcEndpoint,
+} from "@oh-my-pi/pi-natives";
 import { isEnoent, isRecord, logger, postmortem, procmgr, sanitizeText, setProcessName } from "@oh-my-pi/pi-utils";
 import { TerminalQueryResponder } from "@oh-my-pi/pi-utils/vterm";
 import { hostHasInheritableConsole } from "../eval/py/spawn-options";
-import {
-	truncateHead,
-	truncateHeadBytes,
-	truncateTail,
-	truncateTailBytes,
-} from "@oh-my-pi/pi-tui/tools/streaming-output";
+import { truncateHead, truncateHeadBytes, truncateTail, truncateTailBytes } from "../tools/streaming-output";
 import { workerEnvFromParent } from "../subprocess/worker-client";
-import {
-	DAEMON_META_FILE,
-	DAEMON_SPEC_FILE,
-	daemonBrokerEndpoint,
-	readStoredDaemonRecord,
-	writeDaemonScopeMeta,
-} from "./paths";
-import type { DaemonReadySpec, DaemonSnapshot, DaemonSpec } from "@oh-my-pi/pi-tui/tools/daemon";
-import { hasLiveDaemonProjectPresence, pruneDeadDaemonRuntimeDirs } from "./presence";
-import {
-	DAEMON_IDLE_GRACE_ENV,
-	DAEMON_PROJECT_DIR_ENV,
-	DAEMON_PTY_COLUMNS,
-	DAEMON_PTY_ROWS,
-	DAEMON_RUNTIME_DIR_ENV,
-	type DaemonCompletionNotification,
-	type DaemonOperation,
-	type DaemonRpcResult,
-	type DaemonSignal,
-	type DaemonWireRequest,
-	parseDaemonSnapshot,
-	parseDaemonSpec,
-	parseDaemonWireMessage,
-	parseDaemonWireRequest,
-} from "./protocol";
+import type { DaemonReadySpec, DaemonState } from "../daemon/daemon-types";
+import { DAEMON_PTY_COLUMNS, DAEMON_PTY_ROWS, type DaemonSignal } from "../daemon/protocol";
 import { resolveDaemonSpawnOptions } from "./spawn-options";
-import { renderTerminalOutput } from "./terminal-output";
+import { TerminalReplay } from "./terminal-output";
 import { quotePosixArgv } from "../utils/shell-quote";
+
+/** Immutable launch specification retained for restart and inspection. */
+interface DaemonSpec {
+	name: string;
+	application: string;
+	args: string[];
+	env: Record<string, string>;
+	cwd: string;
+	pty: boolean;
+	ready?: DaemonReadySpec;
+	restart: "no" | "on-failure" | "always";
+	persist: boolean;
+	detached: boolean;
+}
+
+/** Serializable daemon state visible to every client in one broker scope. */
+interface DaemonSnapshot {
+	name: string;
+	id: string;
+	state: DaemonState;
+	pid?: number;
+	createdAt: number;
+	startedAt: number;
+	readyAt?: number;
+	exitedAt?: number;
+	exitCode?: number;
+	exitReason?: string;
+	restartCount: number;
+	outputBytes: number;
+	owner?: string;
+	readyMatch?: string;
+	/** Readiness conditions still unmet while `state` is `starting`; absent once ready or without a ready spec. */
+	readyPending?: ("log" | "port")[];
+	persist: boolean;
+	detached: boolean;
+}
+
+/**
+ * The per-scope broker's wire protocol and on-disk layout. The single-daemon
+ * refactor removed the old `./paths`, `./presence` and `./protocol` modules;
+ * the launch broker keeps its own copy so existing clients, leases and stored
+ * records keep working unchanged.
+ */
+const SCOPE_FILE = "scope.json";
+const DAEMON_META_FILE = "meta.json";
+const DAEMON_SPEC_FILE = "spec.json";
+const CLIENTS_DIR = "clients";
+const BROKER_PID_FILE = "broker.pid";
+const DAEMONS_DIR = "daemons";
+const DAEMON_SCOPE_KEY = /^[0-9a-f]{16}$/;
+const DAEMON_RUNTIME_STALE_GRACE_MS = 5 * 60_000;
+const DAEMON_PROJECT_DIR_ENV = "OMP_DAEMON_PROJECT_DIR";
+const DAEMON_RUNTIME_DIR_ENV = "OMP_DAEMON_RUNTIME_DIR";
+const DAEMON_IDLE_GRACE_ENV = "OMP_DAEMON_IDLE_GRACE_MS";
+
+type DaemonOperation =
+	| { op: "ping" }
+	| { op: "start"; spec: DaemonSpec; owner?: string; replace?: boolean; awaitReady?: boolean }
+	| { op: "list" }
+	| {
+			op: "logs";
+			name: string;
+			lines: number;
+			head: boolean;
+			grep?: string;
+			follow: boolean;
+			cursor?: number;
+			renderTerminalRows?: boolean;
+			timeoutMs: number;
+	  }
+	| { op: "wait"; name: string; for: "ready" | "exit"; pattern?: string; timeoutMs: number }
+	| { op: "send"; name: string; data?: string; signal?: DaemonSignal }
+	| { op: "stop"; name: string; timeoutMs: number; id?: string }
+	| { op: "restart"; name: string }
+	| { op: "mode"; name: string; mode: "persist" | "session" | "detached" }
+	| { op: "describe"; name: string }
+	| { op: "cancel"; requestId: string }
+	| { op: "shutdown" };
+
+type DaemonRpcResult =
+	| { op: "ping"; projectDir: string }
+	| { op: "start"; daemon: DaemonSnapshot; readyTimedOut: boolean; notifyArmed?: boolean }
+	| { op: "list"; daemons: DaemonSnapshot[] }
+	| {
+			op: "logs";
+			name: string;
+			text: string;
+			terminalRows?: string[];
+			terminalText?: string;
+			cursor: number;
+			timedOut: boolean;
+			state: DaemonState;
+	  }
+	| { op: "wait"; daemon: DaemonSnapshot; matched?: string; timedOut: boolean }
+	| { op: "send"; daemon: DaemonSnapshot }
+	| { op: "stop"; daemon: DaemonSnapshot }
+	| { op: "restart"; daemon: DaemonSnapshot }
+	| { op: "mode"; daemon: DaemonSnapshot }
+	| { op: "describe"; daemon: DaemonSnapshot; spec: DaemonSpec }
+	| { op: "cancel"; cancelled: boolean }
+	| { op: "shutdown" };
+
+interface DaemonWireRequest {
+	id: string;
+	token: string;
+	owners?: string[];
+	detachedOwners?: string[];
+	completionEvents?: boolean;
+	completionAcks?: string[];
+	completionUnsubscribes?: string[];
+	completionReplays?: string[];
+	completionSubscriptionId?: string;
+	operation: DaemonOperation;
+}
+
+type DaemonWireResponse = { id: string; ok: true; result: unknown } | { id: string; ok: false; error: string };
+
+interface DaemonCompletionNotification {
+	event: "daemon-completed";
+	completionId: string;
+	owner: string;
+	daemon: DaemonSnapshot;
+}
+
+type DaemonWireMessage = DaemonWireResponse | DaemonCompletionNotification;
+
+interface StoredDaemonRecord {
+	meta: object & { daemon: unknown };
+	spec: unknown;
+	legacyLayout: boolean;
+}
+
+function record(value: unknown, label: string): Record<string, unknown> {
+	if (!isRecord(value)) throw new Error(`${label} must be an object`);
+	return value;
+}
+
+function stringValue(value: unknown, label: string): string {
+	if (typeof value !== "string" || value.length === 0) throw new Error(`${label} must be a non-empty string`);
+	return value;
+}
+
+function rawString(value: unknown, label: string): string {
+	if (typeof value !== "string") throw new Error(`${label} must be a string`);
+	return value;
+}
+
+function optionalString(value: unknown, label: string): string | undefined {
+	return value === undefined ? undefined : stringValue(value, label);
+}
+
+function optionalRawString(value: unknown, label: string): string | undefined {
+	return value === undefined ? undefined : rawString(value, label);
+}
+
+function booleanValue(value: unknown, label: string): boolean {
+	if (typeof value !== "boolean") throw new Error(`${label} must be a boolean`);
+	return value;
+}
+
+function numberValue(value: unknown, label: string): number {
+	if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`${label} must be a finite number`);
+	return value;
+}
+
+function optionalNumber(value: unknown, label: string): number | undefined {
+	return value === undefined ? undefined : numberValue(value, label);
+}
+
+function stringArray(value: unknown, label: string): string[] {
+	if (!Array.isArray(value)) throw new Error(`${label} must be an array of strings`);
+	return value.map(item => rawString(item, `${label} item`));
+}
+
+function stringRecord(value: unknown, label: string): Record<string, string> {
+	const source = record(value, label);
+	const result: Record<string, string> = {};
+	for (const key in source) result[key] = rawString(source[key], `${label}.${key}`);
+	return result;
+}
+
+function daemonState(value: unknown): DaemonState {
+	const state = stringValue(value, "daemon state");
+	if (
+		state === "starting" ||
+		state === "running" ||
+		state === "ready" ||
+		state === "restarting" ||
+		state === "stopping" ||
+		state === "exited" ||
+		state === "failed"
+	) {
+		return state;
+	}
+	throw new Error(`Unknown daemon state: ${state}`);
+}
+
+function daemonSignal(value: unknown): DaemonSignal {
+	const signal = stringValue(value, "signal");
+	if (
+		signal === "SIGINT" ||
+		signal === "SIGTERM" ||
+		signal === "SIGHUP" ||
+		signal === "SIGQUIT" ||
+		signal === "SIGKILL"
+	) {
+		return signal;
+	}
+	throw new Error(`Unknown daemon signal: ${signal}`);
+}
+
+function readyPendingList(value: unknown): ("log" | "port")[] {
+	if (!Array.isArray(value)) throw new Error("daemon.readyPending must be an array");
+	const result: ("log" | "port")[] = [];
+	for (const item of value) {
+		if (item !== "log" && item !== "port") throw new Error(`Unknown readiness condition: ${String(item)}`);
+		result.push(item);
+	}
+	return result;
+}
+
+function readySpec(value: unknown): DaemonReadySpec {
+	const source = record(value, "ready");
+	const log = optionalString(source.log, "ready.log");
+	const port = optionalNumber(source.port, "ready.port");
+	const host = optionalString(source.host, "ready.host");
+	const timeoutMs = numberValue(source.timeoutMs, "ready.timeoutMs");
+	if (!log && port === undefined) throw new Error("ready requires log or port");
+	return { log, port, host, timeoutMs };
+}
+
+function parseDaemonSpec(value: unknown): DaemonSpec {
+	const source = record(value, "daemon spec");
+	const detached = source.detached === undefined ? false : booleanValue(source.detached, "spec.detached");
+	const restart = stringValue(source.restart, "spec.restart");
+	if (restart !== "no" && restart !== "on-failure" && restart !== "always") {
+		throw new Error(`Unknown restart policy: ${restart}`);
+	}
+	return {
+		name: stringValue(source.name, "spec.name"),
+		application: stringValue(source.application, "spec.application"),
+		args: stringArray(source.args, "spec.args"),
+		env: stringRecord(source.env, "spec.env"),
+		cwd: stringValue(source.cwd, "spec.cwd"),
+		pty: booleanValue(source.pty, "spec.pty"),
+		ready: source.ready === undefined ? undefined : readySpec(source.ready),
+		restart,
+		persist: booleanValue(source.persist, "spec.persist") || detached,
+		detached,
+	};
+}
+
+function parseDaemonSnapshot(value: unknown): DaemonSnapshot {
+	const source = record(value, "daemon snapshot");
+	return {
+		name: stringValue(source.name, "daemon.name"),
+		id: stringValue(source.id, "daemon.id"),
+		state: daemonState(source.state),
+		pid: optionalNumber(source.pid, "daemon.pid"),
+		createdAt: numberValue(source.createdAt, "daemon.createdAt"),
+		startedAt: numberValue(source.startedAt, "daemon.startedAt"),
+		readyAt: optionalNumber(source.readyAt, "daemon.readyAt"),
+		exitedAt: optionalNumber(source.exitedAt, "daemon.exitedAt"),
+		exitCode: optionalNumber(source.exitCode, "daemon.exitCode"),
+		exitReason: optionalString(source.exitReason, "daemon.exitReason"),
+		restartCount: numberValue(source.restartCount, "daemon.restartCount"),
+		outputBytes: numberValue(source.outputBytes, "daemon.outputBytes"),
+		owner: optionalString(source.owner, "daemon.owner"),
+		readyMatch: optionalRawString(source.readyMatch, "daemon.readyMatch"),
+		readyPending: source.readyPending === undefined ? undefined : readyPendingList(source.readyPending),
+		persist: booleanValue(source.persist, "daemon.persist"),
+		detached: source.detached === undefined ? false : booleanValue(source.detached, "daemon.detached"),
+	};
+}
+
+function parseDaemonOperation(value: unknown): DaemonOperation {
+	const source = record(value, "daemon operation");
+	const op = stringValue(source.op, "operation.op");
+	switch (op) {
+		case "ping":
+		case "list":
+		case "shutdown":
+			return { op };
+		case "start":
+			return {
+				op,
+				spec: parseDaemonSpec(source.spec),
+				owner: optionalString(source.owner, "operation.owner"),
+				replace: source.replace === undefined ? undefined : booleanValue(source.replace, "operation.replace"),
+				awaitReady:
+					source.awaitReady === undefined ? undefined : booleanValue(source.awaitReady, "operation.awaitReady"),
+			};
+		case "logs":
+			return {
+				op,
+				name: stringValue(source.name, "operation.name"),
+				lines: numberValue(source.lines, "operation.lines"),
+				head: booleanValue(source.head, "operation.head"),
+				grep: optionalString(source.grep, "operation.grep"),
+				follow: booleanValue(source.follow, "operation.follow"),
+				cursor: optionalNumber(source.cursor, "operation.cursor"),
+				renderTerminalRows:
+					source.renderTerminalRows === undefined
+						? undefined
+						: booleanValue(source.renderTerminalRows, "operation.renderTerminalRows"),
+				timeoutMs: numberValue(source.timeoutMs, "operation.timeoutMs"),
+			};
+		case "wait": {
+			const target = stringValue(source.for, "operation.for");
+			if (target !== "ready" && target !== "exit") throw new Error("operation.for must be ready or exit");
+			return {
+				op,
+				name: stringValue(source.name, "operation.name"),
+				for: target,
+				pattern: optionalString(source.pattern, "operation.pattern"),
+				timeoutMs: numberValue(source.timeoutMs, "operation.timeoutMs"),
+			};
+		}
+		case "send":
+			return {
+				op,
+				name: stringValue(source.name, "operation.name"),
+				data: optionalString(source.data, "operation.data"),
+				signal: source.signal === undefined ? undefined : daemonSignal(source.signal),
+			};
+		case "stop":
+			return {
+				op,
+				name: stringValue(source.name, "operation.name"),
+				timeoutMs: numberValue(source.timeoutMs, "operation.timeoutMs"),
+				id: optionalString(source.id, "operation.id"),
+			};
+		case "restart":
+		case "describe":
+			return { op, name: stringValue(source.name, "operation.name") };
+		case "cancel":
+			return { op, requestId: stringValue(source.requestId, "operation.requestId") };
+		case "mode": {
+			const mode = stringValue(source.mode, "operation.mode");
+			if (mode !== "persist" && mode !== "session" && mode !== "detached") {
+				throw new Error("operation.mode must be persist, session, or detached");
+			}
+			return { op, name: stringValue(source.name, "operation.name"), mode };
+		}
+		default:
+			throw new Error(`Unknown daemon operation: ${op}`);
+	}
+}
+
+function parseDaemonWireRequest(value: unknown): DaemonWireRequest {
+	const source = record(value, "daemon request");
+	return {
+		id: stringValue(source.id, "request.id"),
+		token: stringValue(source.token, "request.token"),
+		owners: source.owners === undefined ? undefined : stringArray(source.owners, "request.owners"),
+		detachedOwners:
+			source.detachedOwners === undefined ? undefined : stringArray(source.detachedOwners, "request.detachedOwners"),
+		completionEvents:
+			source.completionEvents === undefined
+				? undefined
+				: booleanValue(source.completionEvents, "request.completionEvents"),
+		completionAcks:
+			source.completionAcks === undefined ? undefined : stringArray(source.completionAcks, "request.completionAcks"),
+		completionUnsubscribes:
+			source.completionUnsubscribes === undefined
+				? undefined
+				: stringArray(source.completionUnsubscribes, "request.completionUnsubscribes"),
+		completionReplays:
+			source.completionReplays === undefined ? undefined : stringArray(source.completionReplays, "request.completionReplays"),
+		completionSubscriptionId:
+			source.completionSubscriptionId === undefined
+				? undefined
+				: stringValue(source.completionSubscriptionId, "request.completionSubscriptionId"),
+		operation: parseDaemonOperation(source.operation),
+	};
+}
+
+function parseDaemonWireMessage(value: unknown): DaemonWireMessage {
+	const source = record(value, "daemon message");
+	if (source.event === "daemon-completed") {
+		return {
+			event: "daemon-completed",
+			completionId: stringValue(source.completionId, "completion.id"),
+			owner: stringValue(source.owner, "completion.owner"),
+			daemon: parseDaemonSnapshot(source.daemon),
+		};
+	}
+	const id = stringValue(source.id, "response.id");
+	if (source.ok === true) return { id, ok: true, result: source.result };
+	if (source.ok === false) return { id, ok: false, error: stringValue(source.error, "response.error") };
+	throw new Error("response.ok must be a boolean");
+}
+
+function daemonBrokerEndpoint(runtimeDir: string): string {
+	return ipcEndpoint(runtimeDir, "broker");
+}
+
+async function writeDaemonScopeMeta(runtimeDir: string, projectDir: string): Promise<void> {
+	await Bun.write(path.join(runtimeDir, SCOPE_FILE), JSON.stringify({ projectDir }));
+}
+
+async function readStoredDaemonRecord(dir: string): Promise<StoredDaemonRecord | undefined> {
+	const meta: unknown = await Bun.file(path.join(dir, DAEMON_META_FILE)).json();
+	if (typeof meta !== "object" || meta === null || !("daemon" in meta)) return undefined;
+	if ("spec" in meta) return { meta, spec: meta.spec, legacyLayout: true };
+	const spec: unknown = await Bun.file(path.join(dir, DAEMON_SPEC_FILE)).json();
+	return { meta, spec, legacyLayout: false };
+}
+
+async function hasLiveDaemonProjectPresence(runtimeDir: string): Promise<boolean> {
+	const clientsDir = path.join(runtimeDir, CLIENTS_DIR);
+	let entries: string[];
+	try {
+		entries = await fs.readdir(clientsDir);
+	} catch (error) {
+		if (isEnoent(error)) return false;
+		throw error;
+	}
+	let live = false;
+	for (const entry of entries) {
+		const presencePath = path.join(clientsDir, entry);
+		try {
+			const decoded: unknown = await Bun.file(presencePath).json();
+			if (typeof decoded !== "object" || decoded === null || !("pid" in decoded) || typeof decoded.pid !== "number") {
+				await fs.rm(presencePath, { force: true });
+				continue;
+			}
+			try {
+				process.kill(decoded.pid, 0);
+				live = true;
+			} catch {
+				await fs.rm(presencePath, { force: true });
+			}
+		} catch (error) {
+			if (!isEnoent(error)) await fs.rm(presencePath, { force: true });
+		}
+	}
+	return live;
+}
+
+async function readLiveDaemonBrokerPid(runtimeDir: string): Promise<number | undefined> {
+	let raw: unknown;
+	try {
+		raw = await Bun.file(path.join(runtimeDir, BROKER_PID_FILE)).json();
+	} catch {
+		return undefined;
+	}
+	if (typeof raw !== "object" || raw === null || !("pid" in raw) || typeof raw.pid !== "number") return undefined;
+	try {
+		process.kill(raw.pid, 0);
+		return raw.pid;
+	} catch {
+		return undefined;
+	}
+}
+
+async function pruneDeadDaemonRuntimeDirs(currentRuntimeDir: string): Promise<void> {
+	const root = path.dirname(currentRuntimeDir);
+	if (path.basename(root) !== DAEMONS_DIR) return;
+	const current = path.resolve(currentRuntimeDir);
+	let entries: Dirent[];
+	try {
+		entries = await fs.readdir(root, { withFileTypes: true });
+	} catch (error) {
+		if (!isEnoent(error)) {
+			logger.warn("Failed to scan daemon runtime root for pruning", {
+				root,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+		return;
+	}
+	const now = Date.now();
+	for (const entry of entries) {
+		if (!entry.isDirectory() || !DAEMON_SCOPE_KEY.test(entry.name)) continue;
+		const dir = path.join(root, entry.name);
+		if (path.resolve(dir) === current) continue;
+		try {
+			const stat = await fs.stat(dir);
+			if (now - stat.mtimeMs < DAEMON_RUNTIME_STALE_GRACE_MS) continue;
+			if ((await readLiveDaemonBrokerPid(dir)) !== undefined) continue;
+			if (await hasLiveDaemonProjectPresence(dir)) continue;
+			await fs.rm(dir, { recursive: true, force: true });
+		} catch (error) {
+			if (isEnoent(error)) continue;
+			logger.warn("Failed to prune dead daemon runtime dir", {
+				dir,
+				error: error instanceof Error ? error.message : String(error),
+			});
+		}
+	}
+}
+
+function renderTerminalOutput(output: string, options: { head: boolean; maxRows: number }, pty: boolean): string[] | undefined {
+	if (!output) return [];
+	const maxRows = Math.max(1, Math.floor(options.maxRows));
+	try {
+		const replay = new TerminalReplay({ pty, head: options.head, lines: maxRows, rows: 0 });
+		replay.write(output);
+		return replay.read().lines;
+	} catch (error) {
+		logger.debug("Failed to render launch terminal output", {
+			error: error instanceof Error ? error.message : String(error),
+		});
+		return undefined;
+	}
+}
 
 const DEFAULT_IDLE_GRACE_MS = 3_000;
 const MAX_REQUEST_BYTES = 1024 * 1024;
@@ -1173,7 +1661,7 @@ class DaemonBroker {
 		const terminalOutput = record.spec.pty && operation.grep === undefined ? output.terminalOutput : undefined;
 		const terminalRows =
 			terminalOutput !== undefined && operation.renderTerminalRows === true
-				? await renderTerminalOutput(terminalOutput, { head: operation.head, maxRows: lines })
+				? renderTerminalOutput(terminalOutput, { head: operation.head, maxRows: lines }, record.spec.pty)
 				: undefined;
 		return {
 			op: "logs",
@@ -1483,7 +1971,7 @@ class DaemonBroker {
 							: undefined,
 					pendingCompletions: (() => {
 						if ("pendingCompletions" in decoded && Array.isArray(decoded.pendingCompletions)) {
-							return decoded.pendingCompletions.map(value => {
+							return decoded.pendingCompletions.map((value: unknown) => {
 								const message = parseDaemonWireMessage(value);
 								if (!("event" in message)) throw new Error("Pending daemon completion is not an event");
 								return message;

@@ -1,38 +1,32 @@
-import { afterEach, describe, expect, it, vi } from "bun:test";
-import type { InteractiveModeContext } from "@oh-my-pi/pi-coding-agent/modes/types";
+import { afterEach, beforeAll, describe, expect, it, vi } from "bun:test";
+import { initTheme } from "@oh-my-pi/pi-coding-agent/ui/theme/service";
 import { executeBuiltinSlashCommand } from "@oh-my-pi/pi-coding-agent/slash-commands/builtin-registry";
+import { createInteractiveModeContext } from "../helpers/interactive-mode-context";
 
 function createRuntime() {
-	const handlePlanModeCommand = vi.fn().mockResolvedValue(undefined);
-	const handlePlanRunCommand = vi.fn().mockResolvedValue(undefined);
-	const handlePlanListCommand = vi.fn().mockResolvedValue(undefined);
-	const handlePlanLoadCommand = vi.fn().mockResolvedValue(undefined);
-	const setText = vi.fn();
+	const handlePlanModeCommand = vi.fn(async () => false);
+	const handlePlanRunCommand = vi.fn(async () => {});
+	const handlePlanListCommand = vi.fn(async () => {});
+	const handlePlanLoadCommand = vi.fn(async () => {});
 	const clearDraftSpy = vi.fn();
+	const ctx = createInteractiveModeContext({
+		composer: { clearDraft: clearDraftSpy },
+		handlePlanModeCommand,
+		handlePlanRunCommand,
+		handlePlanListCommand,
+		handlePlanLoadCommand,
+	});
 	return {
 		clearDraftSpy,
 		handlePlanModeCommand,
 		handlePlanRunCommand,
 		handlePlanListCommand,
 		handlePlanLoadCommand,
-		setText,
-		runtime: {
-			ctx: {
-				editor: {
-					setText,
-					clearDraft: clearDraftSpy,
-					pendingImages: [],
-					pendingImageLinks: [],
-				} as unknown as InteractiveModeContext["editor"],
-				handlePlanModeCommand,
-				handlePlanRunCommand,
-				handlePlanListCommand,
-				handlePlanLoadCommand,
-			} as unknown as InteractiveModeContext,
-			handleBackgroundCommand: vi.fn(),
-		},
+		runtime: { ctx },
 	};
 }
+
+beforeAll(() => initTheme());
 
 describe("/plan slash command", () => {
 	afterEach(() => {
@@ -66,7 +60,7 @@ describe("/plan slash command", () => {
 		expect(h.handlePlanRunCommand).toHaveBeenCalledWith("FOO_PLAN");
 		expect(h.handlePlanModeCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanListCommand).not.toHaveBeenCalled();
-		expect(h.clearDraftSpy).toHaveBeenCalledWith();
+		expect(h.clearDraftSpy).toHaveBeenCalledWith({ recall: false });
 	});
 
 	it("/plan run FOO_PLAN --keep → calls handlePlanRunCommand('FOO_PLAN --keep')", async () => {
@@ -76,7 +70,7 @@ describe("/plan slash command", () => {
 		expect(h.handlePlanRunCommand).toHaveBeenCalledWith("FOO_PLAN --keep");
 		expect(h.handlePlanModeCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanListCommand).not.toHaveBeenCalled();
-		expect(h.clearDraftSpy).toHaveBeenCalledWith();
+		expect(h.clearDraftSpy).toHaveBeenCalledWith({ recall: false });
 	});
 
 	it("/plan list → calls handlePlanListCommand()", async () => {
@@ -86,7 +80,7 @@ describe("/plan slash command", () => {
 		expect(h.handlePlanListCommand).toHaveBeenCalledTimes(1);
 		expect(h.handlePlanModeCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanRunCommand).not.toHaveBeenCalled();
-		expect(h.clearDraftSpy).toHaveBeenCalledWith();
+		expect(h.clearDraftSpy).toHaveBeenCalledWith({ recall: false });
 	});
 
 	it("/plan load FOO_PLAN → calls handlePlanLoadCommand('FOO_PLAN')", async () => {
@@ -97,7 +91,7 @@ describe("/plan slash command", () => {
 		expect(h.handlePlanModeCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanRunCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanListCommand).not.toHaveBeenCalled();
-		expect(h.clearDraftSpy).toHaveBeenCalledWith();
+		expect(h.clearDraftSpy).toHaveBeenCalledWith({ recall: false });
 	});
 
 	it("/plan load FOO_PLAN add an extra step → calls handlePlanLoadCommand with full trailing text", async () => {
@@ -108,7 +102,7 @@ describe("/plan slash command", () => {
 		expect(h.handlePlanModeCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanRunCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanListCommand).not.toHaveBeenCalled();
-		expect(h.clearDraftSpy).toHaveBeenCalledWith();
+		expect(h.clearDraftSpy).toHaveBeenCalledWith({ recall: false });
 	});
 
 	it("/plan load (no name) → calls handlePlanLoadCommand('')", async () => {
@@ -119,6 +113,6 @@ describe("/plan slash command", () => {
 		expect(h.handlePlanModeCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanRunCommand).not.toHaveBeenCalled();
 		expect(h.handlePlanListCommand).not.toHaveBeenCalled();
-		expect(h.clearDraftSpy).toHaveBeenCalledWith();
+		expect(h.clearDraftSpy).toHaveBeenCalledWith({ recall: false });
 	});
 });

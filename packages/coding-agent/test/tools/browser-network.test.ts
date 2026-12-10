@@ -62,7 +62,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser network helpers", () => {
 	test("persists cooperative routes across runs and removes them with unroute", async () => {
 		const { run, call } = await openTab("routes");
 		await call("routes", "route", "**/api", { body: { source: "route" } });
-		expect(await run("routes", FETCH_API)).toEqual({ source: "route" });
+		expect(await run<unknown>("routes", FETCH_API)).toEqual({ source: "route" });
 
 		const intercepted = `let seen = 0;
 await page.setRequestInterception(true);
@@ -72,10 +72,10 @@ page.on("request", async request => {
 });
 const body = await tab.evaluate(async url => await (await fetch(url)).json(), ${JSON.stringify(`${baseUrl}/api`)});
 return { body, seen };`;
-		expect(await run("routes", intercepted)).toEqual({ body: { source: "route" }, seen: 1 });
+		expect(await run<unknown>("routes", intercepted)).toEqual({ body: { source: "route" }, seen: 1 });
 
 		await call("routes", "unroute", "**/api");
-		expect(await run("routes", FETCH_API)).toEqual({ source: "fixture" });
+		expect(await run<unknown>("routes", FETCH_API)).toEqual({ source: "fixture" });
 	});
 
 	test("limits abort routes by resource type", async () => {
@@ -91,7 +91,7 @@ return { body, seen };`;
   });
   return { fetched, image };
 }, ${JSON.stringify(`${baseUrl}/image`)})`;
-		expect(await run("resource-route", code)).toEqual({ fetched: 200, image: "blocked" });
+		expect(await run<unknown>("resource-route", code)).toEqual({ fetched: 200, image: "blocked" });
 	});
 
 	test("filters request logs, loads response bodies, and writes matching HAR entries", async () => {
@@ -107,7 +107,7 @@ return { body, seen };`;
 
 		await call("log", "harStart", { content: "text" });
 		await run("log", fetchAll([`${baseUrl}/text?har=1`, `${baseUrl}/api?har=2`]));
-		expect(await call("log", "harStop", { path: harPath })).toBe(harPath);
+		expect(await call<unknown>("log", "harStop", { path: harPath })).toBe(harPath);
 		const har = JSON.parse(await Bun.file(harPath).text()) as { log: { entries: unknown[] } };
 		expect(har.log.entries).toHaveLength(2);
 	});
@@ -136,22 +136,22 @@ return { body, seen };`;
   const blocked = await fetch(urls.blocked).then(() => false, () => true);
   return { allowed, blocked };
 }, ${JSON.stringify({ allowed: `${baseUrl}/text`, blocked: `http://localhost:${server.port}/text` })})`;
-		expect(await run("allowlist", code)).toEqual({ allowed: "response body", blocked: true });
-		expect(await call("allowlist", "allowedDomains")).toEqual(["127.0.0.1"]);
+		expect(await run<unknown>("allowlist", code)).toEqual({ allowed: "response body", blocked: true });
+		expect(await call<unknown>("allowlist", "allowedDomains")).toEqual(["127.0.0.1"]);
 		const blocked = await call<{ failureText?: string }[]>("allowlist", "requests", { filter: "localhost" });
 		expect(blocked.some(request => request.failureText === "blocked by allowed_domains")).toBe(true);
 	});
 
 	test("keeps a run's result when interception cannot be reset, touched or not", async () => {
 		const { run, invoke } = await openTab("stuck-interception");
-		expect(await run("stuck-interception", `${STALL_FETCH_DISABLE}\nreturn "done";`)).toBe("done");
+		expect(await run<unknown>("stuck-interception", `${STALL_FETCH_DISABLE}\nreturn "done";`)).toBe("done");
 
 		const completed = await invoke({
 			action: "run",
 			name: "stuck-interception",
 			code: `await page.setRequestInterception(true);\n${STALL_FETCH_DISABLE}\nreturn "done";`,
 		});
-		expect(valueOf(completed)).toBe("done");
+		expect(valueOf<unknown>(completed)).toBe("done");
 		// The result arrives with the reattach and what it reset, not in place of them.
 		const notes = completed.content.flatMap(block => (block.type === "text" ? [block.text] : []));
 		expect(
@@ -162,7 +162,7 @@ return { body, seen };`;
 					note.includes("tab.route routes"),
 			),
 		).toBe(true);
-		expect(await run("stuck-interception", FETCH_API)).toEqual({ source: "fixture" });
+		expect(await run<unknown>("stuck-interception", FETCH_API)).toEqual({ source: "fixture" });
 	});
 
 	test("keeps a failed run's own error when its interception cannot be reset", async () => {
@@ -178,7 +178,7 @@ return { body, seen };`;
 		expect(message).toContain(
 			"Browser request interception could not be reset after this run; the tab was reattached",
 		);
-		expect(await run("failed-stuck-interception", `return "next";`)).toBe("next");
+		expect(await run<unknown>("failed-stuck-interception", `return "next";`)).toBe("next");
 	});
 
 	test("keeps Authorization values out of the tool result for listed and detailed requests", async () => {

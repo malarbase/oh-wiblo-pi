@@ -1,7 +1,8 @@
 import { addProviderToModelsConfig } from "../../config/models-config-writer";
 import { probeEndpoint } from "../../config/provider-probe";
-import { ProviderOnboardingWizard } from "../../modes/components/provider-onboarding-wizard";
+import { runProviderOnboarding } from "../../modes/components/provider-onboarding-wizard";
 import type { InteractiveModeContext } from "../../modes/types";
+import { clearSubmittedText } from "../helpers/draft";
 import { commandConsumed } from "../helpers/parse";
 import type { SlashCommandRuntime, SlashCommandSpec } from "../types";
 
@@ -35,37 +36,14 @@ async function handleAddProviderTui(
 	// Non-interactive path: positional args → probe + write
 	if (command.args.trim()) {
 		await handleAddProviderNonInteractive(command.args, ctx);
-		ctx.editor.setText("");
+		clearSubmittedText(runtime);
 		return undefined;
 	}
 
-	const { promise, resolve } = Promise.withResolvers<
-		{ saved: true; providerName: string; providerConfig: Record<string, unknown> } | { saved: false }
-	>();
-
-	const wizard = new ProviderOnboardingWizard(
-		result => resolve({ saved: true, ...result }),
-		() => resolve({ saved: false }),
-		() => ctx.ui.requestRender(),
-	);
-
-	const overlay = ctx.ui.showOverlay(wizard, {
-		anchor: "center",
-		width: "80%",
-		maxHeight: "80%",
-	});
-	ctx.ui.setFocus(wizard);
-
-	let result: Awaited<typeof promise>;
-	try {
-		result = await promise;
-	} finally {
-		overlay.hide();
-	}
-
+	const result = await runProviderOnboarding(ctx);
 	if (result.saved) {
+		// The onboarding helper writes the config; the TUI handler still refreshes the registry.
 		try {
-			await addProviderToModelsConfig(result.providerName, result.providerConfig);
 			await ctx.session.modelRegistry.refresh("online");
 			ctx.showStatus(`Provider "${result.providerName}" added.`);
 		} catch (err) {
@@ -76,7 +54,7 @@ async function handleAddProviderTui(
 		ctx.showStatus("Cancelled.");
 	}
 
-	ctx.editor.setText("");
+	clearSubmittedText(runtime);
 	return undefined;
 }
 

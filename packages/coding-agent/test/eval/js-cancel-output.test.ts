@@ -108,7 +108,7 @@ describe("a JavaScript cell aborted while its output is still queued", () => {
 	// rejection is missing from the cancelled cell's output.
 	const expected = ["text: started", "text: printed before the abort", "settled: cancelled by the test"];
 
-	it.each(MODES)("keeps that output, before the run settles, in %s mode", async mode => {
+	it.each([...MODES])("keeps that output, before the run settles, in %s mode", async mode => {
 		const checkMode = useMode(mode);
 		expect(await abortAfterUnhandledPrint()).toEqual(expected);
 		checkMode();
@@ -170,7 +170,7 @@ async function runtimeDiesWithBridgeCallOutstanding(): Promise<StoppedRun> {
 }
 
 describe("a JavaScript cell whose runtime dies with a bridge call still running", () => {
-	it.each(MODES)("reports the death rather than the withheld success, in %s mode", async mode => {
+	it.each([...MODES])("reports the death rather than the withheld success, in %s mode", async mode => {
 		const checkMode = useMode(mode);
 		const { aborted, result } = await runtimeDiesWithBridgeCallOutstanding();
 		expect(aborted).toBe(true);

@@ -47,7 +47,7 @@ page.removeAllListeners();
 return { added, cleared: page.listenerCount("console") };`);
 		expect(during).toEqual({ added: baseline + 2, cleared: baseline });
 		await run(`page.on("console", () => {}); return null;`);
-		expect(await run(countOf("console"))).toBe(baseline);
+		expect(await run<number>(countOf("console"))).toBe(baseline);
 	}, 30_000);
 
 	test("an escaped page reference removes only the run's listeners", async () => {
@@ -60,7 +60,7 @@ const added = real.listenerCount("console");
 real.removeAllListeners();
 return added;`);
 		expect(added).toBe(baseline[0] + 2);
-		expect(await run(counts)).toEqual(baseline);
+		expect(await run<number[]>(counts)).toEqual(baseline);
 	}, 30_000);
 
 	test.each([
@@ -109,10 +109,10 @@ return null;`,
 		"removes page listeners $name",
 		async ({ type, code, runs }) => {
 			const run = await openTab(`added-${crypto.randomUUID()}`);
-			const baseline = await run(countOf(type));
+			const baseline = await run<number>(countOf(type));
 			for (let i = 0; i < runs; i++) {
 				await run(code);
-				expect(await run(countOf(type))).toBe(baseline);
+				expect(await run<number>(countOf(type))).toBe(baseline);
 			}
 		},
 		30_000,
@@ -170,7 +170,7 @@ await tab.evaluate(url => { void fetch(url); }, ${JSON.stringify(`${baseUrl}/slo
 await seen;
 return null;`);
 		slowRelease.resolve();
-		expect(await run(`await page.waitForNetworkIdle({ idleTime: 200, timeout: 3000 });\nreturn "idle";`)).toBe(
+		expect(await run<string>(`await page.waitForNetworkIdle({ idleTime: 200, timeout: 3000 });\nreturn "idle";`)).toBe(
 			"idle",
 		);
 	}, 30_000);

@@ -2,7 +2,7 @@
  * Hierarchical tree list rendering helper.
  */
 
-import { replaceTabs } from "@oh-my-pi/pi-tui";
+import { replaceTabs } from "@oh-my-pi/pi-tui/utils";
 import type { Theme } from "@oh-my-pi/pi-tui/theme";
 import { formatMoreItems } from "../tools/render-utils";
 import type { TreeContext } from "./types";
@@ -70,7 +70,7 @@ export function renderTreeList<T>(options: TreeListOptions<T>, theme: Theme): st
 			}
 		}
 		if (summary !== "") {
-			lines.push(`${theme.fg("dim", theme.tree.last)} ${theme.fg("muted", summary)}`);
+			lines.push(`${theme.fg("dim", getTreeBranch(true, theme))} ${theme.fg("muted", summary)}`);
 		}
 		return lines;
 	}
@@ -147,7 +147,9 @@ export function renderTreeList<T>(options: TreeListOptions<T>, theme: Theme): st
 	const lines: string[] = [];
 
 	if (truncateFrom === "start" && hasSummary) {
-		lines.push(`${theme.fg("dim", theme.tree.branch)} ${theme.fg("muted", formatMoreItems(remaining, itemType))}`);
+		lines.push(
+			`${theme.fg("dim", getTreeBranch(false, theme))} ${theme.fg("muted", formatMoreItems(remaining, itemType))}`,
+		);
 	}
 
 	for (let i = displayedSlice.start; i < displayedSlice.end; i++) {
@@ -165,7 +167,9 @@ export function renderTreeList<T>(options: TreeListOptions<T>, theme: Theme): st
 	}
 
 	if (truncateFrom === "end" && hasSummary) {
-		lines.push(`${theme.fg("dim", theme.tree.last)} ${theme.fg("muted", formatMoreItems(remaining, itemType))}`);
+		lines.push(
+			`${theme.fg("dim", getTreeBranch(true, theme))} ${theme.fg("muted", formatMoreItems(remaining, itemType))}`,
+		);
 	}
 
 	return lines;

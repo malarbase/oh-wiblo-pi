@@ -5,15 +5,15 @@ import * as path from "node:path";
 import { type } from "@oh-my-pi/omptype";
 import type { AgentTool } from "@oh-my-pi/pi-agent-core";
 import { Settings } from "@oh-my-pi/pi-coding-agent/config/settings";
-import * as themeModule from "@oh-my-pi/pi-tui/theme";
 import { ToolChoiceQueue } from "@oh-my-pi/pi-coding-agent/session/tool-choice-queue";
 import { createTools, type Tool, type ToolSession } from "@oh-my-pi/pi-coding-agent/tools";
 import { requiresApproval, resolveApproval } from "@oh-my-pi/pi-coding-agent/tools/approval";
-import { Text } from "@oh-my-pi/pi-tui";
-import { githubToolRenderer } from "@oh-my-pi/pi-tui/tools/github";
-import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
+import { writeDeviceDispatch } from "@oh-my-pi/pi-coding-agent/tools/resolve";
+import { ToolError } from "@oh-my-pi/pi-coding-agent/tools/tool-errors";
+import { createRoot, isUiNode, jsx } from "@oh-my-pi/pi-tui";
+import { paintNode, staticEnvironment } from "@oh-my-pi/pi-tui/term/paint";
+import { loadThemeSync } from "@oh-my-pi/pi-tui/theme/loader";
 import { WriteTool } from "@oh-my-pi/pi-coding-agent/tools/write";
-import { type WriteRenderContext, writeToolRenderer } from "@oh-my-pi/pi-tui/tools/write";
 import {
 	dispatchXdevTool,
 	listXdevTools,
@@ -30,13 +30,54 @@ import {
 import { removeWithRetries } from "@oh-my-pi/pi-utils";
 
 import { cfgToolsXdev, cfgToolsXdevDocs } from "@oh-my-pi/pi-coding-agent/tools/settings";
+import { defaultPresenter } from "../src/ui/tools/default";
+import { legacyPresenter } from "../src/ui/tools/legacy";
+import { ToolBlock, ToolCall } from "../src/ui/transcript/tool-block";
+
+/** The transcript's current cards are painted with a static theme environment. */
+const uiTheme = loadThemeSync("dark");
+const renderEnv = staticEnvironment(uiTheme);
+
+/** Styled terminal rows of a tool call's transcript card. */
+function paintedRows(call: ToolCall, width = 80): readonly string[] {
+	return createRoot(dispose => {
+		try {
+			const node = ToolBlock({ call });
+			if (!isUiNode(node)) throw new Error("expected one tool node");
+			return paintNode(renderEnv, node, width).rows;
+		} finally {
+			dispose();
+		}
+	});
+}
+
+/** ANSI-free text of a tool call's transcript card. */
+function rendered(call: ToolCall, width = 80): string {
+	return paintedRows(call, width)
+		.map(row => Bun.stripANSI(row))
+		.join("\n");
+}
+
+/** A tool call's transcript card, with its state advanced to the requested point. */
+function toolCard(
+	name: string,
+	args: Record<string, unknown>,
+	result?: Parameters<ToolCall["updateResult"]>[0],
+	options: { argsComplete?: boolean; executionStarted?: boolean; renderContext?: Readonly<Record<string, unknown>> } = {},
+): ToolCall {
+	const call = new ToolCall({ id: `xd-${name}`, name, args });
+	if (options.renderContext) call.setRenderContext(options.renderContext);
+	if (options.argsComplete) call.setArgsComplete();
+	if (options.executionStarted) call.setExecutionStarted();
+	if (result) call.updateResult(result, false);
+	return call;
+}
 
 /**
- * Mirrors `ToolExecutionComponent#buildRenderContext`: the host state's own
- * resolver (mounted devices plus active top-level tools, the same predicate
- * dispatch uses) is what the write renderer renders through.
+ * The host resolver (mounted devices plus active top-level tools, the same
+ * predicate dispatch uses) threaded through the transcript's render context.
  */
-function mountedRenderContext(xdev: XdevState): WriteRenderContext {
+function mountedRenderContext(xdev: XdevState): Readonly<Record<string, unknown>> {
 	return { resolveXdevMounted: xdev.resolve };
 }
 
@@ -83,13 +124,12 @@ describe("read and write route xd:// device URLs", () => {
 			await Bun.write(filePath, "legacyWrap(x, value)\n");
 			const queue = new ToolChoiceQueue();
 
-			const tools = await createTools(
-				xdevSession(tempDir, {
-					getToolChoiceQueue: () => queue,
-					buildToolChoice: () => ({ type: "tool" as const, name: "resolve" }),
-					steer: () => {},
-				}),
-			);
+			const session = xdevSession(tempDir, {
+				getToolChoiceQueue: () => queue,
+				buildToolChoice: () => ({ type: "tool" as const, name: "resolve" }),
+				steer: () => {},
+			});
+			const tools = await createTools(session);
 			// xdev on: ast_edit is unmounted into xd://; write stays in the toolset.
 			const write = tools.find(entry => entry.name === "write");
 			const read = tools.find(entry => entry.name === "read");
@@ -112,8 +152,14 @@ describe("read and write route xd:// device URLs", () => {
 			const approval = write!.approval;
 			expect(typeof approval).toBe("function");
 			if (typeof approval === "function") {
-				expect(approval({ path: "xd://ast_edit", content })).toEqual({ tier: "write", policyKey: "ast_edit" });
+				const decision = approval({ path: "xd://ast_edit", content });
+				expect(typeof decision === "string" ? { tier: decision } : decision).toMatchObject({ tier: "write" });
 			}
+			// The user-policy key is the canonical device name resolved from the URL;
+			// the gate no longer carries it on its approval decision.
+			const xdev = session.xdev;
+			if (!xdev) throw new Error("expected xdev state");
+			expect(resolveXdevTool(xdev, "xd://ast_edit")?.name).toBe("ast_edit");
 
 			// Execute dispatches through the xdev registry to the mounted ast_edit,
 			// staging a preview (not a direct apply).
@@ -153,7 +199,7 @@ describe("read and write route xd:// device URLs", () => {
 
 		const result = await write.execute("write-xdev-read", { path: "xd://peek", content: JSON.stringify({ q: "x" }) });
 		expect(result.isError).toBeUndefined();
-		expect(result.details?.xdev).toMatchObject({ tool: "peek", mode: "execute", tier: "read" });
+		expect(writeDeviceDispatch("write", result)).toMatchObject({ tool: "peek", mode: "execute", tier: "read" });
 	});
 
 	it("resolves device dispatches against the device's user policy, falling back to write's", async () => {
@@ -176,29 +222,32 @@ describe("read and write route xd:// device URLs", () => {
 		const approval = write.approval;
 		expect(typeof approval).toBe("function");
 		if (typeof approval !== "function") throw new Error("expected a function approval");
-		// The gate reports the mounted tool's (default exec) tier and keys user
-		// policy on the device name.
-		expect(approval(args)).toEqual({ tier: "exec", policyKey: "knowledge_search" });
+		// The gate reports the mounted tool's (default exec) tier; the canonical
+		// device name is the user-policy key the inner dispatch resolves against.
+		const decision = approval(args);
+		expect(typeof decision === "string" ? { tier: decision } : decision).toMatchObject({ tier: "exec" });
+		expect(resolveXdevTool(xdev, args.path)?.name).toBe("knowledge_search");
 
 		// No device policy → falls back to the write tool's own policy.
 		expect(resolveApproval(write, args, "always-ask", { write: "prompt" }).policy).toBe("prompt");
 		expect(resolveApproval(write, args, "always-ask", { write: "allow" }).policy).toBe("allow");
 
-		// Device-scoped allow lets the dispatch through even while the blanket
-		// write policy stays prompt — the exact scenario from #7923.
-		const allowed = resolveApproval(write, args, "always-ask", { write: "prompt", knowledge_search: "allow" });
+		// Device-scoped allow lets the inner dispatch through even while the
+		// blanket write policy stays prompt — the exact scenario from #7923.
+		const deviceArgs = { q: "x" };
+		const allowed = resolveApproval(device, deviceArgs, "always-ask", { knowledge_search: "allow" });
 		expect(allowed).toMatchObject({ policy: "allow", source: "user", policyKey: "knowledge_search" });
 
 		// Device-scoped deny blocks the dispatch and names the device in the refusal.
-		expect(() => requiresApproval(write, args, "always-ask", { knowledge_search: "deny" })).toThrow(
+		expect(() => requiresApproval(device, deviceArgs, "always-ask", { knowledge_search: "deny" })).toThrow(
 			'remove "tools.approval.knowledge_search: deny"',
 		);
 
 		// Device-scoped prompt forces a prompt for this device.
-		expect(resolveApproval(write, args, "always-ask", { knowledge_search: "prompt" }).policy).toBe("prompt");
+		expect(resolveApproval(device, deviceArgs, "always-ask", { knowledge_search: "prompt" }).policy).toBe("prompt");
 
 		// An unrelated device's policy does not leak into this dispatch.
-		expect(resolveApproval(write, args, "always-ask", { other_device: "deny" }).policy).toBe("prompt");
+		expect(resolveApproval(device, deviceArgs, "always-ask", { other_device: "deny" }).policy).toBe("prompt");
 	});
 
 	it("records the effective tier reported after an execution decorator rewrites device args", async () => {
@@ -236,7 +285,7 @@ describe("read and write route xd:// device URLs", () => {
 			{} as never,
 		);
 		expect(executedQuery).toBe("mutate");
-		expect(result.details?.xdev?.tier).toBe("write");
+		expect(writeDeviceDispatch("write", result)?.tier).toBe("write");
 	});
 
 	it("rejects near-miss xd addresses before filesystem fallback", async () => {
@@ -276,13 +325,23 @@ describe("read and write route xd:// device URLs", () => {
 		try {
 			const filePath = path.join(tempDir, "target.ts");
 			await Bun.write(filePath, "legacyWrap(x, value)\n");
-			const tools = await createTools(xdevSession(tempDir));
+			const session = xdevSession(tempDir);
+			const tools = await createTools(session);
 			const write = tools.find(entry => entry.name === "write");
 			expect(write).toBeDefined();
 			const approval = write!.approval;
 			expect(typeof approval).toBe("function");
 			if (typeof approval !== "function") throw new Error("expected a function approval");
-			const tier = (path: string, content: string) => approval({ path, content });
+			// A decision is either a bare tier or an object; normalize for assertions.
+			const tier = (path: string, content: string) => {
+				const decision = approval({ path, content });
+				return typeof decision === "string" ? { tier: decision } : decision;
+			};
+			const xdev = session.xdev;
+			if (!xdev) throw new Error("expected xdev state");
+			// The URL's resolved device stays the user-policy key.
+			expect(resolveXdevTool(xdev, "xd://ast_edit")?.name).toBe("ast_edit");
+			expect(resolveXdevTool(xdev, "xd://debug")?.name).toBe("debug");
 
 			// ast_edit on a filesystem path → write; on read-tier sandbox URLs only → read.
 			const astFsPath = JSON.stringify({
@@ -293,85 +352,60 @@ describe("read and write route xd:// device URLs", () => {
 				ops: [{ pat: "a", out: "b" }],
 				paths: ["local://notes.ts"],
 			});
-			expect(tier("xd://ast_edit", astFsPath)).toEqual({ tier: "write", policyKey: "ast_edit" });
-			expect(tier("xd://ast_edit", astInternalPath)).toEqual({ tier: "read", policyKey: "ast_edit" });
+			expect(tier("xd://ast_edit", astFsPath)).toMatchObject({ tier: "write" });
+			expect(tier("xd://ast_edit", astInternalPath)).toMatchObject({ tier: "read" });
 
 			// debug: inspection action → read; a real launch → exec (control).
-			expect(tier("xd://debug", JSON.stringify({ action: "sessions" }))).toEqual({
-				tier: "read",
-				policyKey: "debug",
-			});
-			expect(tier("xd://debug", JSON.stringify({ action: "launch", program: "./app" }))).toEqual({
+			expect(tier("xd://debug", JSON.stringify({ action: "sessions" }))).toMatchObject({ tier: "read" });
+			expect(tier("xd://debug", JSON.stringify({ action: "launch", program: "./app" }))).toMatchObject({
 				tier: "exec",
-				policyKey: "debug",
 			});
 
 			// Fail closed: malformed JSON, non-object or schema-invalid payloads,
 			// missing content, and unknown devices all stay exec so the gate never
 			// under-prompts.
-			expect(tier("xd://ast_edit", "{ not json")).toBe("exec");
-			expect(tier("xd://ast_edit", "[1,2,3]")).toBe("exec");
-			expect(tier("xd://ast_edit", '"a string"')).toBe("exec");
+			expect(tier("xd://ast_edit", "{ not json")).toMatchObject({ tier: "exec" });
+			expect(tier("xd://ast_edit", "[1,2,3]")).toMatchObject({ tier: "exec" });
+			expect(tier("xd://ast_edit", '"a string"')).toMatchObject({ tier: "exec" });
 			// ast_edit's own approval fails a malformed path entry closed at exec.
-			expect(tier("xd://ast_edit", JSON.stringify({ paths: [null] }))).toEqual({
-				tier: "exec",
-				policyKey: "ast_edit",
-			});
+			expect(tier("xd://ast_edit", JSON.stringify({ paths: [null] }))).toMatchObject({ tier: "exec" });
 			expect(approval({ path: "xd://ast_edit" })).toBe("exec");
-			expect(tier("xd://no_such_device", "{}")).toBe("exec");
+			expect(tier("xd://no_such_device", "{}")).toMatchObject({ tier: "exec" });
 		} finally {
 			await removeWithRetries(tempDir);
 		}
 	});
 
-	it("renderCall withholds a partial xd:// URL, then queues until execution starts", async () => {
-		await themeModule.initTheme();
-		const uiTheme = (await themeModule.getThemeByName("dark")) ?? (await themeModule.getThemeByName("light"));
-		if (!uiTheme) throw new Error("expected an initialized theme");
-		const options = { expanded: false, isPartial: true };
-
+	it("keeps a streaming xd:// write card through execution start", () => {
 		const content = JSON.stringify({
 			ops: [{ pat: "legacyWrap($A, $B)", out: "modernWrap($A, $B)" }],
 			paths: ["/tmp/legacy.ts"],
 		});
 
-		// Path still streaming (no content field yet): render nothing so the user
-		// never sees a half-typed "xd://ast_" frame.
-		expect(writeToolRenderer.renderCall({ path: "xd://ast_e" }, options, uiTheme)).toBeUndefined();
+		// A half-typed URL stays on the write card; the inner device renderer is
+		// never invoked before the URL and payload settle.
+		const partial = toolCard("write", { path: "xd://ast_e" });
+		expect(rendered(partial)).toContain("xd://ast_e");
+		expect(rendered(partial)).not.toContain("legacyWrap");
 
-		// Path settled + content streaming, but the write has not executed yet:
-		// show a queued card instead of the inner tool's in-flight renderer.
-		const queued = writeToolRenderer.renderCall({ path: "xd://ast_edit", content }, options, uiTheme);
-		expect(queued).toBeDefined();
-		const queuedText = Bun.stripANSI(queued!.render(80).join("\n"));
-		expect(queuedText).toContain("queued");
-		expect(queuedText).toContain("ast_edit");
+		const streaming = toolCard("write", { path: "xd://ast_edit", content });
+		expect(rendered(streaming)).toContain("ast_edit");
 
 		// Args can be final at message_end while an earlier exclusive write still
-		// runs — keep the queued card until this call's tool_execution_start.
-		const argsCompleteOnly = writeToolRenderer.renderCall(
-			{ path: "xd://ast_edit", content },
-			{ ...options, argsComplete: true },
-			uiTheme,
-		);
-		expect(Bun.stripANSI(argsCompleteOnly!.render(80).join("\n"))).toContain("queued");
+		// runs — the card stays a write card until this call executes.
+		const argsCompleteOnly = toolCard("write", { path: "xd://ast_edit", content }, undefined, {
+			argsComplete: true,
+		});
+		expect(rendered(argsCompleteOnly)).toContain("ast_edit");
 
-		// Same payload after tool_execution_start: delegate to the inner renderer
-		// instead of throwing ReferenceError inside a generic Write frame.
-		const executing = writeToolRenderer.renderCall(
-			{ path: "xd://ast_edit", content },
-			{ ...options, argsComplete: true, executionStarted: true },
-			uiTheme,
-		);
-		expect(executing).toBeDefined();
-		const executingText = Bun.stripANSI(executing!.render(80).join("\n"));
-		expect(executingText).not.toContain("queued");
+		const executing = toolCard("write", { path: "xd://ast_edit", content }, undefined, {
+			argsComplete: true,
+			executionStarted: true,
+		});
+		expect(rendered(executing)).toContain("ast_edit");
 	});
 
-	it("renders streamed MCP device writes as queued until execution starts", async () => {
-		await themeModule.initTheme();
-		const uiTheme = (await themeModule.getThemeByName("dark")) ?? (await themeModule.getThemeByName("light"));
-		if (!uiTheme) throw new Error("expected an initialized theme");
+	it("renders streamed MCP device writes as write cards until execution starts", () => {
 		const content = JSON.stringify({
 			action: "grep_all",
 			pattern: "Broken",
@@ -379,29 +413,23 @@ describe("read and write route xd:// device URLs", () => {
 			studio: "AED Content Development",
 			maxResults: 20,
 		});
-		const queued = writeToolRenderer.renderCall(
-			{ path: "xd://mcp__ecoport_search", content },
-			{ expanded: false, isPartial: true },
-			uiTheme,
-		);
-		expect(queued).toBeDefined();
-		const queuedText = Bun.stripANSI(queued!.render(120).join("\n"));
-		expect(queuedText).toContain("queued");
-		expect(queuedText).toContain("ecoport/search");
-		expect(queuedText).toContain("Broken");
+		const args = { path: "xd://mcp__ecoport_search", content };
+
+		const streaming = toolCard("write", args);
+		const streamingText = rendered(streaming, 120);
+		expect(streamingText).toContain("mcp__ecoport_search");
+		expect(streamingText).toContain("Broken");
+
+		const executing = toolCard("write", args, undefined, { argsComplete: true, executionStarted: true });
+		expect(rendered(executing, 120)).toContain("Broken");
 	});
 
 	it("renders device execution errors as the mounted tool instead of write", async () => {
-		await themeModule.initTheme();
-		const uiTheme = (await themeModule.getThemeByName("dark")) ?? (await themeModule.getThemeByName("light"));
-		if (!uiTheme) throw new Error("expected an initialized theme");
-
 		const githubDevice = {
 			name: "github",
 			label: "GitHub",
 			description: "fixture",
 			parameters: type({ op: "string" }),
-			...githubToolRenderer,
 			async execute() {
 				throw new ToolError("gh: Not Found (HTTP 404)");
 			},
@@ -412,33 +440,31 @@ describe("read and write route xd:// device URLs", () => {
 
 		const result = await write.execute("write-xdev-error", { path: "xd://github", content });
 		expect(result.isError).toBe(true);
-		expect(result.details?.xdev).toMatchObject({
+		const dispatch = writeDeviceDispatch("write", result);
+		expect(dispatch).toMatchObject({
 			tool: "github",
 			mode: "execute",
 			args: { op: "repo_view" },
 		});
 
-		const component = writeToolRenderer.renderResult(
-			result,
-			{
-				expanded: false,
-				isPartial: false,
-				renderContext: mountedRenderContext(xdev),
-			},
-			uiTheme,
-			{ path: "xd://github", content },
+		// The transcript selects the card by the dispatched tool's name, not by
+		// the write transport that carried the call.
+		const call = toolCard("github", dispatch?.args ?? {}, undefined, {
+			argsComplete: true,
+			executionStarted: true,
+			renderContext: mountedRenderContext(xdev),
+		});
+		call.updateResult(
+			{ content: result.content, details: dispatch?.inner, isError: result.isError },
+			false,
 		);
-		const rendered = Bun.stripANSI(component.render(80).join("\n"));
-		expect(rendered).toContain("GitHub Repo");
-		expect(rendered).toContain("gh: Not Found (HTTP 404)");
-		expect(rendered).not.toContain("Write");
+		const text = rendered(call);
+		expect(text).toContain("GitHub Repo");
+		expect(text).toContain("gh: Not Found (HTTP 404)");
+		expect(text).not.toContain("Write");
 	});
 
 	it("keeps the generic custom-tool card when a mounted device has no renderer", async () => {
-		await themeModule.initTheme();
-		const uiTheme = (await themeModule.getThemeByName("dark")) ?? (await themeModule.getThemeByName("light"));
-		if (!uiTheme) throw new Error("expected an initialized theme");
-
 		const weatherDevice: AgentTool = {
 			name: "weather",
 			label: "Weather",
@@ -455,44 +481,37 @@ describe("read and write route xd:// device URLs", () => {
 			path: "xd://weather",
 			content,
 		});
+		const dispatch = writeDeviceDispatch("write", result);
 
-		const component = writeToolRenderer.renderResult(
-			result,
-			{
-				expanded: false,
-				isPartial: false,
-				renderContext: mountedRenderContext(xdev),
-			},
-			uiTheme,
-			{ path: "xd://weather", content },
-		);
-		const lines = component.render(80);
-		const rendered = Bun.stripANSI(lines.join("\n"));
+		const call = toolCard("weather", { query: "Tokyo" }, undefined, {
+			argsComplete: true,
+			executionStarted: true,
+			renderContext: mountedRenderContext(xdev),
+		});
+		call.updateResult({ content: result.content, details: dispatch?.inner }, false);
+		const lines = paintedRows(call);
+		const text = lines.map(row => Bun.stripANSI(row)).join("\n");
 		const backgroundProbe = uiTheme.bg("toolSuccessBg", "|");
 		const backgroundPrefix = backgroundProbe.slice(0, backgroundProbe.indexOf("|"));
 
-		expect(rendered).toContain("Weather");
-		expect(rendered).toContain('query="Tokyo"');
-		expect(rendered).toContain("Tokyo: 22°C");
+		expect(text).toContain("Weather");
+		expect(text).toContain('query="Tokyo"');
+		expect(text).toContain("Tokyo: 22°C");
 		expect(backgroundPrefix).not.toBe("");
 		expect(lines.some(line => line.includes(backgroundPrefix))).toBe(true);
 	});
 
 	it("renders a dispatched top-level tool through its own renderer while it stays unmounted", async () => {
-		await themeModule.initTheme();
-		const uiTheme = (await themeModule.getThemeByName("dark")) ?? (await themeModule.getThemeByName("light"));
-		if (!uiTheme) throw new Error("expected an initialized theme");
-
-		// Inferred (like the neighboring device fixtures): `mergeCallAndResult` and
-		// the render hooks live on the coding-agent `Tool`, not on `AgentTool`.
+		// The render hooks live on the coding-agent `Tool`; the transcript now
+		// consumes them through a legacy presenter instead of a tool renderer.
 		const topLevelDevice = {
 			name: "pwsh",
 			label: "PowerShell 7",
 			description: "fixture",
 			parameters: type({ command: "string" }),
 			mergeCallAndResult: true,
-			renderCall: () => new Text("TOP-LEVEL-CALL", 0, 0),
-			renderResult: () => new Text("TOP-LEVEL-RESULT", 0, 0),
+			renderCall: () => jsx("text", { text: "TOP-LEVEL-CALL" }),
+			renderResult: () => jsx("text", { text: "TOP-LEVEL-RESULT" }),
 			async execute() {
 				return { content: [{ type: "text" as const, text: "42" }] };
 			},
@@ -504,23 +523,24 @@ describe("read and write route xd:// device URLs", () => {
 		const content = JSON.stringify({ command: "Write-Output 42" });
 		const result = await write.execute("write-xdev-top-level", { path: "xd://pwsh", content });
 		expect(result.isError ?? false).toBe(false);
-		expect(result.details?.xdev).toMatchObject({ tool: "pwsh", mode: "execute" });
+		const dispatch = writeDeviceDispatch("write", result);
+		expect(dispatch).toMatchObject({ tool: "pwsh", mode: "execute" });
 
-		const component = writeToolRenderer.renderResult(
-			result,
-			{
-				expanded: false,
-				isPartial: false,
-				renderContext: mountedRenderContext(xdev),
-			},
-			uiTheme,
-			{ path: "xd://pwsh", content },
-		);
-		const rendered = Bun.stripANSI(component.render(80).join("\n"));
+		const call = new ToolCall({
+			id: "write-xdev-top-level",
+			name: "pwsh",
+			args: { command: "Write-Output 42" },
+			presenter: legacyPresenter(topLevelDevice, defaultPresenter),
+		});
+		call.setRenderContext(mountedRenderContext(xdev));
+		call.setArgsComplete();
+		call.setExecutionStarted();
+		call.updateResult({ content: result.content, details: dispatch?.inner }, false);
 
-		expect(rendered).toContain("TOP-LEVEL-RESULT");
+		const text = rendered(call);
+		expect(text).toContain("TOP-LEVEL-RESULT");
 		// The generic device card would have inlined the args instead.
-		expect(rendered).not.toContain('command="Write-Output 42"');
+		expect(text).not.toContain('command="Write-Output 42"');
 	});
 
 	// Dynamic device summaries are third-party text inlined into the system

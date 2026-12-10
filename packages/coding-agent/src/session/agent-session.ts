@@ -2777,13 +2777,15 @@ export class AgentSession implements SettingsScope, AgentViewSession {
 					timeoutMs,
 				),
 			emitNotice: (level, message, source) => this.emitNotice(level, message, source),
-			setModelTemporary: (model, thinkingLevel, isCurrent, metadataResolved) =>
+			setModelTemporary: (model, thinkingLevel, options) =>
 				this.#models.setModelTemporary(
 					model,
 					thinkingLevel,
-					{ prewalk: true, metadataResolved },
+					options?.ephemeral
+						? { ephemeral: true, metadataResolved: options.metadataResolved }
+						: { prewalk: true, metadataResolved: options?.metadataResolved },
 					"automatic",
-					isCurrent,
+					options?.isCurrent,
 				),
 			setThinkingLevel: level => this.#models.setThinkingLevel(level),
 			setActiveToolsByName: names => this.setActiveToolsByName(names),

@@ -1,177 +1,104 @@
-import { beforeAll, describe, expect, it } from "bun:test";
-import { ThinkingLevel } from "@oh-my-pi/pi-agent-core";
-import type { SegmentContext } from "../src/status-line/segments";
-import { renderSegment } from "../src/status-line/segments";
-import { initTheme, theme } from "../src/theme";
+import { describe, expect, it } from "bun:test";
+import type { StatusFacts } from "@oh-my-pi/pi-coding-agent/ui/status/facts";
+import { effectiveStatusSettings, segmentView } from "@oh-my-pi/pi-coding-agent/ui/status/segments";
+import { currentTheme } from "@oh-my-pi/pi-tui/theme/runtime";
 
-beforeAll(async () => {
-	await initTheme();
-});
+const settings = effectiveStatusSettings({ preset: "custom", sessionAccent: false });
 
-function createModelContext(advisorActive: boolean): SegmentContext {
+function createFacts(overrides: Partial<StatusFacts> = {}): StatusFacts {
 	return {
-		session: {
-			state: { model: { id: "test-model", name: "Test Model" } },
-			isFastModeActive: () => false,
-			isAutoThinking: false,
-			autoResolvedThinkingLevel: () => undefined,
-			isAdvisorActive: () => advisorActive,
-			getAdvisorStatusOverview: () => ({
-				configured: advisorActive,
-				advisors: advisorActive ? [{ name: "default", status: "running", yielded: false }] : [],
-			}),
-		} as unknown as SegmentContext["session"],
-		width: 120,
-		compactThinkingLevel: false,
-		options: {},
-		askMode: null,
-		debugMode: null,
-		planMode: null,
-		loopMode: null,
-		prewalk: null,
-		goalMode: null,
-		vibeMode: null,
-		vim: null,
-		collab: null,
-		stream: null,
-		recording: false,
-		usageStats: {
+		model: { id: "test-model", name: "Test Model", thinking: true },
+		thinkingLevel: "high",
+		usage: {
 			input: 0,
 			output: 0,
 			cacheRead: 0,
 			cacheWrite: 0,
-			totalTokens: 0,
-			orchestrationInput: 0,
-			orchestrationOutput: 0,
-			orchestrationCacheRead: 0,
 			premiumRequests: 0,
 			cost: 0,
-			tokensPerSecond: null,
 		},
-		contextPercent: 0,
-		contextTokens: 0,
-		contextWindow: 0,
-		autoCompactEnabled: false,
-		compactionSpeculation: "idle",
-		speculationBlinkOn: true,
-		subagentCount: 0,
+		usingSubscription: false,
+		context: { tokens: 0, window: 0, percent: null },
+		autoCompact: false,
+		cwd: "/repo",
+		now: 0,
+		subagents: 0,
+		jobs: 0,
 		activeMs: 0,
-		turnElapsedMs: null,
-		activeRepo: null,
-		worktree: null,
-		git: { branch: null, status: null, pr: null },
-		usage: null,
+		hooks: [],
+		...overrides,
 	};
+}
+
+function modelView(facts: StatusFacts) {
+	const view = segmentView("model", facts, settings);
+	if (!view) throw new Error("expected a visible model segment");
+	return view;
 }
 
 describe("status line stream segment", () => {
 	it("renders the live viewer badge only while attached", () => {
-		const ctx = createModelContext(false);
-		ctx.stream = { viewers: 7 };
-		expect(renderSegment("stream", ctx)).toEqual({
-			content: theme.fg("thinkingHigh", "● LIVE 7"),
-			visible: true,
-		});
-		ctx.stream = null;
-		expect(renderSegment("stream", ctx)).toEqual({ content: "", visible: false });
+		const attached = segmentView("stream", createFacts({ stream: { viewers: 7 } }), settings);
+		expect(attached?.spans).toEqual([{ t: "LIVE 7", s: "thinkingHigh" }]);
+		expect(attached?.icon).toBe("live");
+		expect(attached?.look.pieces).toEqual([{ t: "● LIVE 7", s: "thinkingHigh" }]);
+		expect(segmentView("stream", createFacts(), settings)).toBeNull();
 	});
 });
 
 describe("status line model segment advisor badge", () => {
+	const glyph = currentTheme().symbols.symbol("icon.advisor");
+	const closedGlyph = currentTheme().symbols.symbol("icon.advisorClosed");
+
 	it("appends a success-colored advisor symbol when all advisors run", () => {
-		const rendered = renderSegment("model", createModelContext(true));
-		expect(rendered.content).toContain("Test Model");
-		expect(rendered.content).toContain(theme.fg("success", ` ${theme.icon.advisor}`));
+		const view = modelView(createFacts({ advisor: { status: "running", yielded: false } }));
+		expect(view.spans.some(part => part.t === "Test Model")).toBe(true);
+		expect(view.spans).toContainEqual({ t: ` ${glyph}`, s: "success" });
 	});
 
 	it("colors the badge by the worst roster status", () => {
-		const ctx = createModelContext(true);
-		ctx.session.getAdvisorStatusOverview = () => ({
-			configured: true,
-			advisors: [
-				{ name: "a", status: "running", yielded: false },
-				{ name: "b", status: "quota_exhausted", yielded: false },
-			],
-		});
-		expect(renderSegment("model", ctx).content).toContain(theme.fg("warning", ` ${theme.icon.advisor}`));
-		ctx.session.getAdvisorStatusOverview = () => ({
-			configured: true,
-			advisors: [
-				{ name: "a", status: "error", yielded: false },
-				{ name: "b", status: "quota_exhausted", yielded: false },
-			],
-		});
-		expect(renderSegment("model", ctx).content).toContain(theme.fg("error", ` ${theme.icon.advisor}`));
+		const worst = (status: "quota_exhausted" | "error") =>
+			modelView(createFacts({ advisor: { status, yielded: false } })).spans;
+		expect(worst("quota_exhausted")).toContainEqual({ t: ` ${glyph}`, s: "warning" });
+		expect(worst("error")).toContainEqual({ t: ` ${glyph}`, s: "error" });
 	});
+
 	it("closes the eye once every advisor has yielded its review", () => {
-		const ctx = createModelContext(true);
-		ctx.session.getAdvisorStatusOverview = () => ({
-			configured: true,
-			advisors: [{ name: "default", status: "running", yielded: true }],
-		});
-		const rendered = renderSegment("model", ctx).content;
-		expect(rendered).toContain(theme.fg("success", ` ${theme.icon.advisorClosed}`));
-		// ASCII mode resolves both icons to `(adv)`, so absence is only provable
-		// when the two tokens differ.
-		if (theme.icon.advisorClosed !== theme.icon.advisor) {
-			expect(rendered).not.toContain(theme.icon.advisor);
-		}
+		const view = modelView(createFacts({ advisor: { status: "running", yielded: true } }));
+		expect(view.spans).toContainEqual({ t: ` ${closedGlyph}`, s: "success" });
+		if (closedGlyph !== glyph) expect(view.spans.some(part => part.t.includes(glyph))).toBe(false);
 	});
 
 	it("keeps the eye open while any advisor may still comment", () => {
-		const ctx = createModelContext(true);
-		ctx.session.getAdvisorStatusOverview = () => ({
-			configured: true,
-			advisors: [
-				{ name: "a", status: "running", yielded: true },
-				{ name: "b", status: "running", yielded: false },
-			],
-		});
-		const rendered = renderSegment("model", ctx).content;
-		expect(rendered).toContain(theme.fg("success", ` ${theme.icon.advisor}`));
-		if (theme.icon.advisorClosed !== theme.icon.advisor) {
-			expect(rendered).not.toContain(theme.icon.advisorClosed);
-		}
+		const view = modelView(createFacts({ advisor: { status: "running", yielded: false } }));
+		expect(view.spans).toContainEqual({ t: ` ${glyph}`, s: "success" });
+		if (closedGlyph !== glyph) expect(view.spans.some(part => part.t.includes(closedGlyph))).toBe(false);
 	});
 
 	it("omits the badge when the advisor is inactive", () => {
-		const rendered = renderSegment("model", createModelContext(false));
-		expect(rendered.content).toContain("Test Model");
-		expect(rendered.content).not.toContain(theme.icon.advisor);
+		const view = modelView(createFacts());
+		expect(view.spans.some(part => part.t === "Test Model")).toBe(true);
+		expect(view.spans.some(part => part.t.includes(glyph))).toBe(false);
 	});
 });
 
 describe("status line model segment compact thinking level", () => {
-	function createThinkingContext(compactThinkingLevel: boolean): SegmentContext {
-		return {
-			...createModelContext(false),
-			compactThinkingLevel,
-			session: {
-				state: {
-					model: { id: "test-model", name: "Test Model", thinking: true },
-					thinkingLevel: ThinkingLevel.High,
-				},
-				isFastModeActive: () => false,
-				isAutoThinking: false,
-				autoResolvedThinkingLevel: () => undefined,
-				isAdvisorActive: () => false,
-				getAdvisorStatusOverview: () => ({ configured: false, advisors: [] }),
-			} as unknown as SegmentContext["session"],
-		};
-	}
+	const pieces = (compactThinkingLevel: boolean) => {
+		const compactSettings = effectiveStatusSettings({ preset: "custom", sessionAccent: false, compactThinkingLevel });
+		const view = segmentView("model", createFacts(), compactSettings);
+		if (!view) throw new Error("expected a visible model segment");
+		return view.look.pieces;
+	};
 
 	it("trails the level as a ` · <level>` suffix when compact mode is off", () => {
-		const display = theme.thinking.high;
-		const modelPrefix = theme.icon.model ? `${theme.icon.model} ` : "";
-		const rendered = renderSegment("model", createThinkingContext(false));
-		expect(Bun.stripANSI(rendered.content)).toBe(`${modelPrefix}Test Model${theme.sep.dot}${display}`);
+		const view = modelView(createFacts());
+		expect(view.spans.map(part => part.t).join("")).toBe("Test Model · high");
+		expect(pieces(false).some(piece => "icon" in piece && piece.icon === "sep.dot")).toBe(true);
 	});
 
 	it("swaps the model icon for the level glyph and drops the suffix when compact", () => {
-		const display = theme.thinking.high;
-		const glyph = display.includes(" ") ? display.slice(0, display.indexOf(" ")) : display;
-		const rendered = renderSegment("model", createThinkingContext(true));
-		expect(Bun.stripANSI(rendered.content)).toBe(`${glyph} Test Model`);
-		expect(Bun.stripANSI(rendered.content)).not.toContain(theme.sep.dot);
+		const compact = pieces(true);
+		expect(compact[0]).toMatchObject({ icon: "thinking.high", lead: true });
+		expect(compact.some(piece => "icon" in piece && piece.icon === "sep.dot")).toBe(false);
 	});
 });

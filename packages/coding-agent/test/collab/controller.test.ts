@@ -460,15 +460,14 @@ describe("interactive collaboration startup", () => {
 		const localFile = testSession.sessionManager.getSessionFile();
 		const remote = await startRemote();
 		const render = InteractiveMode.prototype.renderInitialMessages;
-		spyOn(InteractiveMode.prototype, "renderInitialMessages").mockImplementation(async function (
-			this: InteractiveMode,
-			options,
-		) {
-			if (this.sessionManager.getHeader()?.parentSession === remote.sessionId) {
-				throw new Error("dedicated replica rendering failed");
-			}
-			await render.call(this, options);
-		});
+		spyOn(InteractiveMode.prototype, "renderInitialMessages").mockImplementation(
+			async function (this: InteractiveMode, options) {
+				if (this.sessionManager.getHeader()?.parentSession === remote.sessionId) {
+					throw new Error("dedicated replica rendering failed");
+				}
+				await render.call(this, options);
+			},
+		);
 		spyOn(InteractiveMode.prototype, "getUserInput").mockImplementation(async function (this: InteractiveMode) {
 			mode = this;
 			await this.collabController.idle();
@@ -500,23 +499,23 @@ describe("interactive collaboration startup", () => {
 				};
 				return stopShell.call(this);
 			});
-			spyOn(InteractiveMode.prototype, "initHooksAndCustomTools").mockImplementation(async function (
-				this: InteractiveMode,
-			) {
-				mode = this;
-				// Ordinary init still installs the host before invoking startup hooks.
-				earlyHost = this.collabHost!;
-				await this.collabController.idle();
-				expect(await hosts()).toMatchObject([{ access: "view" }]);
-				if (failurePoint === "cleanup rejection") {
-					const stop = earlyHost.stop.bind(earlyHost);
-					spyOn(earlyHost, "stop").mockImplementation(async reason => {
-						await stop(reason);
-						throw new Error("injected cleanup failure");
-					});
-				}
-				if (failurePoint !== "replay") throw startupFailure;
-			});
+			spyOn(InteractiveMode.prototype, "initHooksAndCustomTools").mockImplementation(
+				async function (this: InteractiveMode) {
+					mode = this;
+					// Ordinary init still installs the host before invoking startup hooks.
+					earlyHost = this.collabHost!;
+					await this.collabController.idle();
+					expect(await hosts()).toMatchObject([{ access: "view" }]);
+					if (failurePoint === "cleanup rejection") {
+						const stop = earlyHost.stop.bind(earlyHost);
+						spyOn(earlyHost, "stop").mockImplementation(async reason => {
+							await stop(reason);
+							throw new Error("injected cleanup failure");
+						});
+					}
+					if (failurePoint !== "replay") throw startupFailure;
+				},
+			);
 			if (failurePoint === "replay") {
 				spyOn(InteractiveMode.prototype, "renderInitialMessages").mockRejectedValue(startupFailure);
 			}
@@ -654,14 +653,12 @@ describe("interactive collaboration startup", () => {
 		const guest = new CollabGuestLink(local);
 		let transport: CollabSocket | undefined;
 		const send = CollabSocket.prototype.send;
-		const capture = spyOn(CollabSocket.prototype, "send").mockImplementation(function (
-			this: CollabSocket,
-			frame,
-			peer,
-		) {
-			if (typeof frame !== "string" && frame.t === "hello") transport = this;
-			return send.call(this, frame, peer);
-		});
+		const capture = spyOn(CollabSocket.prototype, "send").mockImplementation(
+			function (this: CollabSocket, frame, peer) {
+				if (typeof frame !== "string" && frame.t === "hello") transport = this;
+				return send.call(this, frame, peer);
+			},
+		);
 		await guest.join(remote.link);
 		capture.mockRestore();
 		const render = holdNext(local, "renderInitialMessages");

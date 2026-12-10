@@ -2853,9 +2853,7 @@ export class AcpAgent implements Agent {
 				stillPlanning: current?.enabled === true,
 				title: normalizedTitle,
 			});
-			const text = feedback && !noForm
-				? `${guidance}\nFeedback from the user: "${feedback}".`
-				: guidance;
+			const text = feedback && !noForm ? `${guidance}\nFeedback from the user: "${feedback}".` : guidance;
 			return { content: [{ type: "text" as const, text }], details };
 		}
 		// Approved. Set the plan reference so the next turn injects the plan

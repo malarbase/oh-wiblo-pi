@@ -1,13 +1,25 @@
 /**
  * Bordered output container with optional header and sections.
  */
-import type { Component } from "@oh-my-pi/pi-tui";
-import { ImageProtocol, padding, TERMINAL, visibleWidth, wrapTextWithAnsi } from "@oh-my-pi/pi-tui";
-import type { Theme, ThemeColor } from "@oh-my-pi/pi-tui/theme";
+import { terminalCapabilities } from "@oh-my-pi/pi-tui/driver/session";
+import { padding, visibleWidth, wrapTextWithAnsi } from "@oh-my-pi/pi-tui/utils";
+import type { Theme } from "@oh-my-pi/pi-tui/theme";
 import { getSixelLineMask } from "../utils/sixel";
 import type { State } from "./types";
 import type { RenderCache } from "./utils";
 import { getStateBgColor, Hasher, padToWidth, truncateToWidth } from "./utils";
+
+/** Plain-rows component contract used by tool renderers. */
+export interface RowsComponent {
+	render(width: number): readonly string[];
+	invalidate?(): void;
+}
+
+/** SGR a theme opens for a background color key. */
+function bgSgr(theme: Theme, key: string): string {
+	const styled = theme.bg(key, "\u0000");
+	return styled.slice(0, styled.indexOf("\u0000"));
+}
 
 export interface OutputBlockOptions {
 	header?: string;
@@ -20,19 +32,19 @@ export interface OutputBlockOptions {
 	contentPaddingRight?: number;
 	/** Override the state-derived border color. Used for muted "legacy" tool
 	 * frames that should not visually compete with framed-output tools. */
-	borderColor?: ThemeColor;
+	borderColor?: string;
 }
 
 const FRAMED_BLOCK_COMPONENT = Symbol("framedBlockComponent");
 
-export type FramedBlockComponent = Component & { [FRAMED_BLOCK_COMPONENT]?: true };
+export type FramedBlockComponent = RowsComponent & { [FRAMED_BLOCK_COMPONENT]?: true };
 
-export function markFramedBlockComponent<T extends Component>(component: T): T & FramedBlockComponent {
+export function markFramedBlockComponent<T extends RowsComponent>(component: T): T & FramedBlockComponent {
 	(component as T & FramedBlockComponent)[FRAMED_BLOCK_COMPONENT] = true;
 	return component as T & FramedBlockComponent;
 }
 
-export function isFramedBlockComponent(component: Component): boolean {
+export function isFramedBlockComponent(component: RowsComponent): boolean {
 	return (component as FramedBlockComponent)[FRAMED_BLOCK_COMPONENT] === true;
 }
 
@@ -65,12 +77,12 @@ export function outputBlockContentWidth(
 
 export function renderOutputBlock(options: OutputBlockOptions, theme: Theme): string[] {
 	const { header, headerMeta, state, sections = [], width, applyBg = true } = options;
-	const h = theme.boxRound.horizontal;
-	const v = theme.boxRound.vertical;
+	const h = theme.symbols.box.horizontal;
+	const v = theme.symbols.box.vertical;
 	const cap = h.repeat(3);
 	const lineWidth = Math.max(0, width);
 	// Border colors: running/pending use accent, success uses dim (gray), error/warning keep their colors
-	const borderColor: ThemeColor =
+	const borderColor: string =
 		options.borderColor ??
 		(state === "error"
 			? "error"
@@ -82,7 +94,7 @@ export function renderOutputBlock(options: OutputBlockOptions, theme: Theme): st
 	const border = (text: string) => theme.fg(borderColor, text);
 	const bgFn = (() => {
 		if (!state || !applyBg) return undefined;
-		const bgAnsi = theme.getBgAnsi(getStateBgColor(state));
+		const bgAnsi = bgSgr(theme, getStateBgColor(state));
 		// Keep block background stable even if inner content contains SGR resets (e.g. "\x1b[0m"),
 		// which would otherwise clear the outer background mid-line.
 		return (text: string) => {
@@ -106,8 +118,8 @@ export function renderOutputBlock(options: OutputBlockOptions, theme: Theme): st
 	const rows: BlockRow[] = [];
 	rows.push({
 		kind: "bar",
-		leftChar: theme.boxRound.topLeft,
-		rightChar: theme.boxRound.topRight,
+		leftChar: theme.symbols.box.topLeft,
+		rightChar: theme.symbols.box.topRight,
 		label: header,
 		meta: headerMeta,
 	});
@@ -121,19 +133,19 @@ export function renderOutputBlock(options: OutputBlockOptions, theme: Theme): st
 		if (section.label) {
 			rows.push({
 				kind: "bar",
-				leftChar: theme.boxRound.teeRight,
-				rightChar: theme.boxRound.teeLeft,
+				leftChar: theme.symbols.box.teeRight,
+				rightChar: theme.symbols.box.teeLeft,
 				label: section.label,
 			});
 		} else if (section.separator && sectionIndex > 0) {
 			rows.push({
 				kind: "bar",
-				leftChar: theme.boxRound.teeRight,
-				rightChar: theme.boxRound.teeLeft,
+				leftChar: theme.symbols.box.teeRight,
+				rightChar: theme.symbols.box.teeLeft,
 			});
 		}
 		const allLines = section.lines.flatMap(l => l.split("\n"));
-		const sixelLineMask = TERMINAL.imageProtocol === ImageProtocol.Sixel ? getSixelLineMask(allLines) : undefined;
+		const sixelLineMask = terminalCapabilities().images === "sixel" ? getSixelLineMask(allLines) : undefined;
 		for (let lineIndex = 0; lineIndex < allLines.length; lineIndex++) {
 			const line = allLines[lineIndex]!;
 			if (sixelLineMask?.[lineIndex]) {
@@ -148,7 +160,7 @@ export function renderOutputBlock(options: OutputBlockOptions, theme: Theme): st
 		}
 	}
 
-	rows.push({ kind: "bottom", leftChar: theme.boxRound.bottomLeft, rightChar: theme.boxRound.bottomRight });
+	rows.push({ kind: "bottom", leftChar: theme.symbols.box.bottomLeft, rightChar: theme.symbols.box.bottomRight });
 
 	const H = rows.length;
 
@@ -156,7 +168,7 @@ export function renderOutputBlock(options: OutputBlockOptions, theme: Theme): st
 		const leftGlyphs = `${row.leftChar}${cap}`;
 		const rightGlyph = row.rightChar;
 		if (lineWidth <= 0) return border(leftGlyphs) + border(rightGlyph);
-		const labelText = [row.label, row.meta].filter(Boolean).join(theme.sep.dot);
+		const labelText = [row.label, row.meta].filter(Boolean).join(theme.symbols.symbol("sep.dot"));
 		if (!labelText) {
 			// No header: draw a clean, continuous top/separator bar (no 1-col gap).
 			const fillCount = Math.max(0, lineWidth - visibleWidth(leftGlyphs) - visibleWidth(rightGlyph));
@@ -256,7 +268,7 @@ export class CachedOutputBlock {
  * dedupes re-renders. Pass `borderColor: "borderMuted"` for the dim "legacy"
  * look that does not compete with the state-colored framed tools.
  */
-export function framedBlock(theme: Theme, build: (width: number) => OutputBlockOptions): Component {
+export function framedBlock(theme: Theme, build: (width: number) => OutputBlockOptions): RowsComponent {
 	const block = new CachedOutputBlock();
 	// Marked so the tool-execution container treats it as self-framing (renders
 	// flush, no extra padding/background) the same way `markFramedBlockComponent`

@@ -2396,7 +2396,9 @@ async function createAgentSessionScoped(options: CreateAgentSessionOptions): Pro
 		for (const extension of options.preloadedExtensions?.extensions ?? []) {
 			for (const handler of extension.handlers.get("session_directory") ?? []) {
 				try {
-					const result = (await handler({ type: "session_directory", cwd })) as { sessionDir?: string } | undefined;
+					const result = (await handler({ type: "session_directory", cwd })) as
+						| { sessionDir?: string }
+						| undefined;
 					if (result?.sessionDir) {
 						sessionDir = result.sessionDir;
 					}

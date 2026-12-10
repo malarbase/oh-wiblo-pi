@@ -1,7 +1,7 @@
 /**
  * Standardized status header rendering for tool output.
  */
-import type { Theme, ThemeColor } from "@oh-my-pi/pi-tui/theme";
+import type { Theme } from "@oh-my-pi/pi-tui/theme";
 import type { ToolUIStatus } from "../tools/render-utils";
 import { formatStatusIcon } from "../tools/render-utils";
 
@@ -12,9 +12,9 @@ export interface StatusLineOptions {
 	iconOverride?: string;
 	spinnerFrame?: number;
 	title: string;
-	titleColor?: ThemeColor;
+	titleColor?: string;
 	description?: string;
-	badge?: { label: string; color: ThemeColor };
+	badge?: { label: string; color: string };
 	meta?: string[];
 }
 
@@ -42,12 +42,15 @@ export function renderStatusLine(options: StatusLineOptions, theme: Theme): stri
 
 	if (options.badge) {
 		const { label, color } = options.badge;
-		line += ` ${theme.fg(color, `${theme.format.bracketLeft}${flattenForHeader(label)}${theme.format.bracketRight}`)}`;
+		line += ` ${theme.fg(
+			color,
+			`${theme.symbols.symbol("format.bracketLeft")}${flattenForHeader(label)}${theme.symbols.symbol("format.bracketRight")}`,
+		)}`;
 	}
 
 	const meta = options.meta?.map(flattenForHeader).filter(value => value.trim().length > 0) ?? [];
 	if (meta.length > 0) {
-		line += ` ${theme.fg("dim", meta.join(theme.sep.dot))}`;
+		line += ` ${theme.fg("dim", meta.join(theme.symbols.symbol("sep.dot")))}`;
 	}
 
 	return line;

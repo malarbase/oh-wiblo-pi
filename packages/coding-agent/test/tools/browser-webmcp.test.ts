@@ -192,7 +192,7 @@ describe.skipIf(!chromium)("browser WebMCP helpers", () => {
 			);
 			using parent = serve(`<iframe allow="tools" src="${child.at()}" onload="document.title = 'loaded'"></iframe>`);
 			await tab.open(parent.at());
-			expect(await evalPage("document.title")).toBe("loaded");
+			expect(await evalPage<string>("document.title")).toBe("loaded");
 			const from = new URL(child.at()).origin;
 			expect((await list()).tools).toEqual([expect.objectContaining({ name: "child_tool", origin: from })]);
 			expect(await invoke("child_tool")).toEqual({ ok: true, result: { from }, untrusted: true });
@@ -223,7 +223,7 @@ describe.skipIf(!chromium)("browser WebMCP helpers", () => {
 			${registration("page_title", "() => ({ title: document.title })")};
 		</script>`);
 			await tab.open(parent.at(), { timeout: 10 });
-			expect(await evalPage("window.surface")).toBe("ModelContext");
+			expect(await evalPage<string>("window.surface")).toBe("ModelContext");
 			expect((await list()).tools.map(tool => tool.name)).toEqual(["page_title"]);
 			expect(await invoke("page_title")).toEqual({ ok: true, result: { title: "iframe loaded" }, untrusted: true });
 		},

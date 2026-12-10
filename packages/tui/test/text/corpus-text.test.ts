@@ -42,7 +42,7 @@ describe.skipIf(!hasCorpus("primitives"))("corpus text rows", () => {
 			],
 		],
 	] as const) {
-		it.each(names)(`${screen}/%s`, async name => {
+		it.each([...names])(`${screen}/%s`, async name => {
 			const fixture = await loadCase(`primitives/${screen}/${name}.dark`);
 			const { text: raw, paddingX: px = 0, paddingY: py = 0 } = fixture.inputs as TextInputs;
 			const text = STYLED[name] ?? raw;

@@ -1,6 +1,6 @@
 import { type } from "@oh-my-pi/omptype";
 import type { AgentTool, AgentToolContext, AgentToolResult, AgentToolUpdateCallback } from "@oh-my-pi/pi-agent-core";
-import { TERMINAL } from "@oh-my-pi/pi-tui";
+import { notifyTerminal } from "@oh-my-pi/pi-tui/driver/session";
 import { prompt, untilAborted } from "@oh-my-pi/pi-utils";
 import type { RenderResultOptions } from "../extensibility/custom-tools/types";
 import type { ExtensionUISelectItem } from "../extensibility/extensions";
@@ -66,7 +66,7 @@ export class AskFollowupQuestionTool implements AgentTool<typeof askFollowupSche
 	#sendNotification(): void {
 		const method = this.session.settings.get("ask.notify");
 		if (method === "off") return;
-		TERMINAL.sendNotification("Select a follow-up");
+		notifyTerminal("Select a follow-up");
 	}
 
 	async execute(
@@ -193,7 +193,9 @@ export const askFollowupQuestionRenderer = {
 		const selectedText = details?.selectedText ?? "cancelled";
 		const modeBadge = details?.selectedMode ? ` → ${details.selectedMode}` : "";
 		const isError = result.isError;
-		const icon = isError ? uiTheme.status.error : uiTheme.status.success;
+		const icon = isError
+			? uiTheme.fg("error", uiTheme.symbols.symbol("status.error"))
+			: uiTheme.fg("success", uiTheme.symbols.symbol("status.success"));
 		const text = `${icon} Selected: ${truncateToWidth(selectedText, 60)}${modeBadge}`;
 
 		return {

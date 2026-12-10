@@ -163,12 +163,11 @@ describe("BTW session boundaries", () => {
 	type ReturnGate = { resolve(): void; reject(error: unknown): void };
 	function observeDeletion(done: ReturnGate) {
 		const remove = FileSessionStorage.prototype.deleteSessionWithArtifacts;
-		vi.spyOn(FileSessionStorage.prototype, "deleteSessionWithArtifacts").mockImplementation(function (
-			this: FileSessionStorage,
-			file,
-		) {
-			return notifyCompletion(remove.bind(this), done)(file);
-		});
+		vi.spyOn(FileSessionStorage.prototype, "deleteSessionWithArtifacts").mockImplementation(
+			function (this: FileSessionStorage, file) {
+				return notifyCompletion(remove.bind(this), done)(file);
+			},
+		);
 	}
 
 	async function startTransition(action: "delete command" | "picker delete" | "picker resume") {
@@ -232,14 +231,13 @@ describe("BTW session boundaries", () => {
 			const entered = Promise.withResolvers<void>();
 			const release = Promise.withResolvers<void>();
 			const upsert = BtwHistoryStore.prototype.upsert;
-			vi.spyOn(BtwHistoryStore.prototype, "upsert").mockImplementationOnce(async function (
-				this: BtwHistoryStore,
-				record,
-			) {
-				entered.resolve();
-				await release.promise;
-				await upsert.call(this, record);
-			});
+			vi.spyOn(BtwHistoryStore.prototype, "upsert").mockImplementationOnce(
+				async function (this: BtwHistoryStore, record) {
+					entered.resolve();
+					await release.promise;
+					await upsert.call(this, record);
+				},
+			);
 			try {
 				const { finished } = await startTransition(action);
 				await entered.promise;

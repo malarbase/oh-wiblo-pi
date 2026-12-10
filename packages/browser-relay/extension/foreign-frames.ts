@@ -1,4 +1,3 @@
-/// <reference types="chrome" />
 /**
  * While any frame of a tab, cross-site ones included, shows another extension's page, Chrome refuses this
  * extension's debugger there: `attach` and every `sendCommand` fail with "Cannot access a chrome-extension:// URL
@@ -42,6 +41,36 @@ interface PageDocument extends PageRoot {
 interface PageDom {
 	openOrClosedShadowRoot(element: PageElement): PageRoot | null;
 }
+
+// The extension API as the two contexts running this module see it, kept here so the module also checks where
+// `@types/chrome` is absent (the relay tests load it as part of coding-agent).
+/** The script-injection API the relay uses, without the rest of the extension's Chrome API. */
+interface ExtensionApi {
+	readonly runtime: { readonly id: string };
+	readonly scripting: {
+		executeScript<Result>(injection: ScriptInjection<Result>): Promise<ScriptResult<Result>[]>;
+	};
+	readonly dom: PageDom;
+}
+/** An injection of a function, with the arguments Chrome passes it. */
+interface ScriptInjection<Result> {
+	target: { tabId: number; frameIds?: number[]; allFrames?: boolean };
+	world?: "ISOLATED" | "MAIN";
+	injectImmediately?: boolean;
+	args?: unknown[];
+	func: (...args: never[]) => Result | Promise<Result>;
+}
+/** A frame's injection reply; Chrome omits `result` for a frame it could not script. */
+interface ScriptResult<Result> {
+	frameId: number;
+	result?: Result;
+}
+/** What a probe reads from one frame: a page it loaded, and that page's title when readable. */
+interface ProbeResult {
+	url: string;
+	title?: string;
+}
+declare const chrome: ExtensionApi;
 
 /** Run a `chrome.debugger` request on `tabId`, emptying other extensions' frames whenever Chrome refuses it for one. */
 export async function pastForeignFrames<T>(tabId: number, request: () => Promise<T>): Promise<T> {
@@ -103,7 +132,7 @@ const PROBE_MAX_BYTES = 64 * 1024;
 async function reportEmptied(tabId: number, srcsByFrame: Map<number, string[]>): Promise<void> {
 	const probes = await Promise.allSettled(
 		Array.from(srcsByFrame, ([frameId, srcs]) =>
-			chrome.scripting.executeScript({
+			chrome.scripting.executeScript<Array<ProbeResult | null>>({
 				target: { tabId, frameIds: [frameId] },
 				// The extension's own world: the page's `fetch` and service worker would answer in its own.
 				world: "ISOLATED",
@@ -158,7 +187,7 @@ async function reportEmptied(tabId: number, srcsByFrame: Map<number, string[]>):
  * emptied now are reported (`onForeignFramesHidden`).
  */
 async function neutralizeForeignFrames(tabId: number): Promise<number> {
-	let results: Array<chrome.scripting.InjectionResult<{ found: number; emptied: string[] }>>;
+	let results: Array<ScriptResult<{ found: number; emptied: string[] }>>;
 	try {
 		results = await chrome.scripting.executeScript({
 			target: { tabId, allFrames: true },

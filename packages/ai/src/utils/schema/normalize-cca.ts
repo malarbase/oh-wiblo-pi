@@ -23,12 +23,20 @@
  */
 import { logger } from "@oh-my-pi/pi-utils";
 import { areJsonValuesEqual, mergePropertySchemas } from "./equality";
-import { CLOUD_CODE_ASSIST_SHARED_SCHEMA_KEYS, CLOUD_CODE_ASSIST_TYPE_SPECIFIC_KEYS } from "./fields";
+import { TYPE_SPECIFIC_SCHEMA_KEYS } from "./fields";
 import { isValidJsonSchema } from "./meta-validator";
 import { sanitizeSchemaForCCA } from "./sanitize-google";
 import { epochNext, once } from "./stamps";
 import type { JsonObject } from "./types";
 import { isJsonObject } from "./types";
+
+/** Schema annotations CCA accepts on a variant regardless of its type. */
+const CCA_SHARED_SCHEMA_KEYS: Record<string, true> = {
+	title: true,
+	description: true,
+	default: true,
+	examples: true,
+};
 
 /** Copy all keys from a schema except the specified combiner key. */
 export function copySchemaWithout(schema: JsonObject, combiner: string): JsonObject {
@@ -160,7 +168,7 @@ function collapseMixedTypeCombinerVariants(schema: JsonObject, combiner: "anyOf"
 			return schema;
 		}
 
-		const allowedKeys = CLOUD_CODE_ASSIST_TYPE_SPECIFIC_KEYS[variantType];
+		const allowedKeys = TYPE_SPECIFIC_SCHEMA_KEYS[variantType];
 		if (!allowedKeys) {
 			return schema;
 		}
@@ -168,7 +176,7 @@ function collapseMixedTypeCombinerVariants(schema: JsonObject, combiner: "anyOf"
 		for (const key in entry) {
 			const variantValue = entry[key];
 			if (key === "type") continue;
-			if (!(key in allowedKeys) && !(key in CLOUD_CODE_ASSIST_SHARED_SCHEMA_KEYS)) {
+			if (!(key in allowedKeys) && !(key in CCA_SHARED_SCHEMA_KEYS)) {
 				return schema;
 			}
 

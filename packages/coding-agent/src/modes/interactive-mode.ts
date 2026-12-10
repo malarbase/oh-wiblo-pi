@@ -871,6 +871,7 @@ export class InteractiveMode implements InteractiveModeContext {
 	askModeEnabled = false;
 	debugModeEnabled = false;
 	planModeEnabled = false;
+	planModePaused = false;
 	goalModeEnabled = false;
 	goalModePaused = false;
 	vibeModeEnabled = false;
@@ -4778,7 +4779,7 @@ export class InteractiveMode implements InteractiveModeContext {
 		}
 	}
 
-	async #exitPlanMode(): Promise<void> {
+	async #exitPlanMode(options?: { silent?: boolean }): Promise<void> {
 		this.#hidePlanReview();
 		// Abort while the queue drain is paused so a queued turn starts with the normal tools.
 		if (this.session.isStreaming) {
@@ -4789,7 +4790,7 @@ export class InteractiveMode implements InteractiveModeContext {
 		} else {
 			await this.#tearDownPlanMode();
 		}
-		this.showStatus("Plan mode disabled.");
+		if (!options?.silent) this.showStatus("Plan mode disabled.");
 	}
 
 	async #tearDownPlanMode(approval?: { deferModelRestore: boolean }): Promise<void> {
@@ -5910,16 +5911,13 @@ export class InteractiveMode implements InteractiveModeContext {
 			case "ask":
 				await this.session.disableAskMode();
 				this.askModeEnabled = false;
-				this.statusLine.setAskModeStatus(undefined);
 				break;
 			case "plan":
-				await this.#exitPlanMode({ silent: true, paused: false });
-				this.statusLine.setPlanModeStatus(undefined);
+				await this.#exitPlanMode({ silent: true });
 				break;
 			case "debug":
 				await this.session.disableDebugMode();
 				this.debugModeEnabled = false;
-				this.statusLine.setDebugModeStatus(undefined);
 				break;
 			case "goal":
 				await this.#exitGoalMode({ silent: true });
@@ -5936,7 +5934,6 @@ export class InteractiveMode implements InteractiveModeContext {
 			case "ask":
 				this.session.enableAskMode();
 				this.askModeEnabled = true;
-				this.statusLine.setAskModeStatus({ enabled: true });
 				// The ask-mode directive rides the system prompt, which is rebuilt at
 				// step 6 below — but a turn already in flight has read the
 				// previous prompt, so steer this copy in now (plan mode does
@@ -5952,7 +5949,6 @@ export class InteractiveMode implements InteractiveModeContext {
 			case "debug":
 				this.session.enableDebugMode();
 				this.debugModeEnabled = true;
-				this.statusLine.setDebugModeStatus({ enabled: true });
 				break;
 			case "goal":
 				await this.#enterGoalMode({ silent: true });
@@ -5960,9 +5956,9 @@ export class InteractiveMode implements InteractiveModeContext {
 				break;
 		}
 		// 4. Update status bar
-		this.statusLine.invalidate();
+		this.statusLine.refresh();
 		this.updateEditorBorderColor();
-		this.ui.requestRender();
+		this.shell.host?.requestFrame();
 		// 5. Record transition
 		if (!options?.silent) {
 			this.sessionManager.appendModeChange(next);

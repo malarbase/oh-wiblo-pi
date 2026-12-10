@@ -268,17 +268,17 @@ missing`;
 			expect(entryAsm.split("\n").length).toBe([...entryAsm.matchAll(/^0x[0-9a-f]+ {2}\S/gm)].length);
 
 			// Each mutation answers with its result and reads back.
-			expect(await worker.request("rename", { target: edited[1], name: "omp_kept" })).toEqual({
+			expect(await worker.request<unknown>("rename", { target: edited[1], name: "omp_kept" })).toEqual({
 				ea: `0x${edited[0]}`,
 				old: edited[1],
 				new: "omp_kept",
 			});
 			expect(worker.needsSave).toBe(true);
-			expect(await worker.request("comment", { target: "omp_kept", text: "omp note", repeatable: true })).toEqual({
+			expect(await worker.request<unknown>("comment", { target: "omp_kept", text: "omp note", repeatable: true })).toEqual({
 				ea: `0x${edited[0]}`,
 			});
 			const prototype = { target: "omp_kept", decl: "int omp_kept(int a, char *b);" };
-			expect(await worker.request("set_type", prototype)).toEqual({
+			expect(await worker.request<unknown>("set_type", prototype)).toEqual({
 				ea: `0x${edited[0]}`,
 				type: "int32_t omp_kept(int32_t a, char* b)",
 			});
@@ -287,18 +287,18 @@ missing`;
 				/function prototype/,
 			);
 			const data = `0x${dataStart}`;
-			expect(await worker.request("set_type", { target: data, decl: "uint32_t" })).toEqual({
+			expect(await worker.request<unknown>("set_type", { target: data, decl: "uint32_t" })).toEqual({
 				ea: data,
 				type: "uint32_t",
 			});
-			expect(await worker.request("rename", { target: data, name: "omp_global" })).toEqual({
+			expect(await worker.request<unknown>("rename", { target: data, name: "omp_global" })).toEqual({
 				ea: data,
 				old: "",
 				new: "omp_global",
 			});
 			const inside = entryAddresses[1];
 			if (!inside) throw new Error("_start has a single instruction");
-			expect(await worker.request("make_function", { target: `0x${inside}` })).toEqual({
+			expect(await worker.request<unknown>("make_function", { target: `0x${inside}` })).toEqual({
 				ea: `0x${inside}`,
 				name: `sub_${inside}`,
 			});
@@ -398,7 +398,7 @@ missing`;
 			expect(await connect(`${token}-wrong`, true)).toEqual([]);
 			// An authenticated replacement disconnects when the supervisor reconnects.
 			await connect(token);
-			expect(await worker.request("status", {})).toMatchObject({ open: true, idb: path.join(dir, "true.bndb") });
+			expect(await worker.request<unknown>("status", {})).toMatchObject({ open: true, idb: path.join(dir, "true.bndb") });
 			expect(await ompFunctions(worker)).toBe("['omp_saved', 'omp_unsaved']");
 
 			await finish(worker);

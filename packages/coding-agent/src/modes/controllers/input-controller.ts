@@ -1321,7 +1321,6 @@ export class InputController {
 		) {
 			this.ctx.updateEditorBorderColor();
 		}
-
 	}
 
 	#handleFocusedLeftTap(): void {

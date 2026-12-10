@@ -55,6 +55,14 @@ async function fileExists(file: string): Promise<boolean> {
 	}
 }
 
+/** Live worker ids in one parent scope; the registry exposes these through its screen snapshots. */
+function liveIds(registry: VibeSessionRegistry, session: ToolSession): string[] {
+	return registry
+		.screens(session)
+		.filter(screen => screen.state !== "dead")
+		.map(screen => screen.id);
+}
+
 type AtomicWriteHook = (commit: () => Promise<void>) => Promise<void>;
 
 class FaultInjectingSessionStorage extends FileSessionStorage {
@@ -537,7 +545,7 @@ describe("vibe session registry", () => {
 		flush.mockRestore();
 		register.mockRestore();
 		expect(await VibeSessionRegistry.global().killAll(session)).toBe(1);
-		expect(VibeSessionRegistry.global().listIds(session)).toEqual([]);
+		expect(liveIds(VibeSessionRegistry.global(), session)).toEqual([]);
 		expect(parentManager.buildSessionContext().mode).toBe("none");
 	});
 
@@ -865,14 +873,14 @@ describe("vibe session registry", () => {
 			expect(manager.getJob(jobId)!.status).toBe("cancelled");
 			expect(fake.isDisposed()).toBe(true);
 			expect(AgentRegistry.global().get("IgnoresSuspendAbort")).toBeUndefined();
-			expect(registry.listIds(session)).toEqual([]);
+			expect(liveIds(registry, session)).toEqual([]);
 
 			gate.resolve();
 			await manager.getJob(jobId)!.promise;
 			expect(manager.getJob(jobId)!.status).toBe("cancelled");
 			expect(fake.isDisposed()).toBe(true);
 			expect(AgentRegistry.global().get("IgnoresSuspendAbort")).toBeUndefined();
-			expect(registry.listIds(session)).toEqual([]);
+			expect(liveIds(registry, session)).toEqual([]);
 		} finally {
 			gate.resolve();
 			registry.setTeardownGraceForTesting(5000);
@@ -1077,7 +1085,7 @@ describe("vibe session registry", () => {
 		const revived: { sessionFile?: string; prompts?: string[] } = {};
 		installPersistedReviver(revived);
 		expect(await registry.rehydrate(sessionA)).toBe(1);
-		expect(registry.listIds(sessionA)).toEqual(["shared-name"]);
+		expect(liveIds(registry, sessionA)).toEqual(["shared-name"]);
 		await expect(registry.send(sessionB, { session: "shared-name", message: FOLLOW_UP_VIBE_TASK })).rejects.toThrow(
 			'Unknown vibe session "shared-name"',
 		);
@@ -1154,6 +1162,7 @@ describe("vibe session registry", () => {
 			keepAlive: true,
 			isolated: false,
 			agentIdleTtlMs: 0,
+			maxIdleAgents: 1,
 			reviveSession: null,
 		});
 		await AgentLifecycleManager.global().release("reused", oldRef);
@@ -1212,7 +1221,7 @@ describe("vibe session registry", () => {
 		const resumedSession = createSession({ manager: createManager(), sessionManager: resumedManager });
 		const registry = VibeSessionRegistry.global();
 		expect(await registry.rehydrate(resumedSession)).toBe(1);
-		expect(registry.listIds(resumedSession)).toEqual(["valid-worker"]);
+		expect(liveIds(registry, resumedSession)).toEqual(["valid-worker"]);
 		expect(AgentRegistry.global().get("escaped")).toBeUndefined();
 		expect(AgentRegistry.global().get("invalid-init")).toBeUndefined();
 	});
@@ -1345,7 +1354,7 @@ describe("vibe session registry", () => {
 		const { error } = await lateSpawn;
 		expect(error).toBeInstanceOf(Error);
 		expect(String(error)).toContain("Vibe mode has exited");
-		expect(registry.listIds(session)).toEqual([]);
+		expect(liveIds(registry, session)).toEqual([]);
 		expect(AgentRegistry.global().get("late-after-exit")).toBeUndefined();
 		expect(parentManager.buildSessionContext().mode).toBe("none");
 		expect(
@@ -1411,12 +1420,12 @@ describe("vibe session registry", () => {
 		VibeSessionRegistry.resetGlobalForTests();
 		const reloadedRegistry = VibeSessionRegistry.global();
 		expect(await reloadedRegistry.rehydrate(session)).toBe(2);
-		expect(reloadedRegistry.listIds(session)).toEqual(["retry-exit-one", "retry-exit-two"]);
+		expect(liveIds(reloadedRegistry, session)).toEqual(["retry-exit-one", "retry-exit-two"]);
 		expect(AgentRegistry.global().get("retry-exit-one")).toBe(firstRef);
 		expect(AgentRegistry.global().get("retry-exit-two")).toBe(secondRef);
 
 		expect(await reloadedRegistry.killAll(session)).toBe(2);
-		expect(reloadedRegistry.listIds(session)).toEqual([]);
+		expect(liveIds(reloadedRegistry, session)).toEqual([]);
 		expect(AgentRegistry.global().get("retry-exit-one")?.status).toBe("aborted");
 		expect(AgentRegistry.global().get("retry-exit-two")?.status).toBe("aborted");
 		expect(parentManager.buildSessionContext().mode).toBe("none");
@@ -1461,7 +1470,7 @@ describe("vibe session registry", () => {
 		const failure = await registry.killAll(session).catch(error => error);
 
 		expect(failure).toBeInstanceOf(SessionPersistenceIndeterminateError);
-		expect(registry.listIds(session)).toEqual([]);
+		expect(liveIds(registry, session)).toEqual([]);
 		expect(AgentRegistry.global().get("indeterminate-exit")).toMatchObject({ status: "aborted", session: null });
 		expect(parentManager.buildSessionContext().mode).toBe("vibe");
 		const durableText = await fs.readFile(parentSessionFile, "utf8");
@@ -1500,7 +1509,7 @@ describe("vibe session registry", () => {
 
 		expect(dispose).toHaveBeenCalled();
 		expect(storage.failedWriterClosed).toBe(true);
-		expect(registry.listIds(session)).toEqual([]);
+		expect(liveIds(registry, session)).toEqual([]);
 		expect(AgentRegistry.global().get("explicit-io-failure")).toMatchObject({ status: "aborted", session: null });
 		await parentManager.flush();
 		expect((await fs.stat(parentSessionFile)).size).toBeGreaterThan(beforeSize);
@@ -1644,7 +1653,7 @@ describe("vibe session registry", () => {
 		expect(await successfulExit).toBe(1);
 		expect(flushCalls).toBe(2);
 		expect(parentManager.buildSessionContext().mode).toBe("none");
-		expect(registry.listIds(session)).toEqual([]);
+		expect(liveIds(registry, session)).toEqual([]);
 		expect(AgentRegistry.global().get("overlap-mode-exit")).toMatchObject({ status: "aborted", session: null });
 		expect(await registry.killAll(session)).toBe(0);
 		expect(flushCalls).toBe(2);
@@ -1682,7 +1691,7 @@ describe("vibe session registry", () => {
 		parentManager.branch(preExitLeaf);
 		expect(parentManager.buildSessionContext().mode).toBe("vibe");
 		expect(await registry.rehydrate(session)).toBe(0);
-		expect(registry.listIds(session)).toEqual([]);
+		expect(liveIds(registry, session)).toEqual([]);
 
 		expect(await registry.killAll(session)).toBe(0);
 		expect(parentManager.buildSessionContext().mode).toBe("none");
@@ -1769,7 +1778,7 @@ describe("vibe session registry", () => {
 		const resumedSession = createSession({ manager: createManager(), sessionManager: resumedManager });
 		const resumedRegistry = VibeSessionRegistry.global();
 		expect(await resumedRegistry.rehydrate(resumedSession)).toBe(0);
-		expect(resumedRegistry.listIds(resumedSession)).toEqual([]);
+		expect(liveIds(resumedRegistry, resumedSession)).toEqual([]);
 		const explicitRef = AgentRegistry.global().get("explicitly-killed");
 		const modeExitRef = AgentRegistry.global().get("mode-exited");
 		expect(explicitRef).toMatchObject({ status: "aborted", session: null });
@@ -2032,6 +2041,7 @@ describe("vibe session registry", () => {
 			keepAlive: true,
 			isolated: false,
 			agentIdleTtlMs: 0,
+			maxIdleAgents: 1,
 			reviveSession: null,
 		});
 		expect(AgentRegistry.global().get("persisted-kill")).toBe(terminal);
@@ -2196,7 +2206,7 @@ describe("vibe session registry", () => {
 		gates.get("Two")!.resolve();
 		const killed = await killPromise;
 		expect(killed).toBe(2);
-		expect(registry.listIds(session)).toEqual([]);
+		expect(liveIds(registry, session)).toEqual([]);
 		expect(AgentRegistry.global().get("One")).toBeUndefined();
 		expect(AgentRegistry.global().get("Two")).toBeUndefined();
 	});

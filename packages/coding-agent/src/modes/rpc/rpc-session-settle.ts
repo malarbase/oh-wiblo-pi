@@ -159,7 +159,8 @@ export class RpcSessionSettleWatcher {
 	#recheckAfter(wait: SettleInputWait): void {
 		if (this.#armedWaits.has(wait)) return;
 		this.#armedWaits.add(wait);
-		void this.#session[wait]()
+		void this.#session
+			[wait]()
 			.catch(error => logger.warn("RPC session settle wait failed", { wait, error: String(error) }))
 			.finally(() => {
 				this.#armedWaits.delete(wait);

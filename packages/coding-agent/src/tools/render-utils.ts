@@ -9,19 +9,21 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type { ToolCallContext } from "@oh-my-pi/pi-agent-core";
 import type { Ellipsis } from "@oh-my-pi/pi-natives";
-import type { Component } from "@oh-my-pi/pi-tui";
-import { getKeybindings, replaceTabs, truncateToWidth } from "@oh-my-pi/pi-tui";
+import { replaceTabs, truncateToWidth } from "@oh-my-pi/pi-tui/utils";
 import { pluralize } from "@oh-my-pi/pi-utils";
-import { formatKeyHints, type KeyId } from "@oh-my-pi/pi-tui/app-keybindings";
+import { getKeybindings } from "../config/keybindings/keybindings";
+import type { KeyId } from "../config/keybindings/key-id";
+import { formatKeyHints } from "../ui/keys/hints";
 import { isSettingsInitialized, settings } from "../config/settings";
 import { getDefault } from "../config/settings-schema";
 import { cfgTuiMaxInlineImageColumns, cfgTuiMaxInlineImageRows } from "../modes/settings";
 import type { Theme } from "@oh-my-pi/pi-tui/theme";
-import { Hasher } from "@oh-my-pi/pi-tui/render/utils";
+import type { RowsComponent } from "../tui/output-block";
+import { Hasher } from "../tui/utils";
 import { formatDimensionNote, type ResizedImage } from "../utils/image-resize";
 
 export { Ellipsis } from "@oh-my-pi/pi-natives";
-export { replaceTabs, truncateToWidth, wrapTextWithAnsi } from "@oh-my-pi/pi-tui";
+export { replaceTabs, truncateToWidth, wrapTextWithAnsi } from "@oh-my-pi/pi-tui/utils";
 
 // =============================================================================
 // Standardized Display Constants
@@ -98,8 +100,13 @@ const DEFAULT_EXPAND_KEY: KeyId = "ctrl+o";
 
 /** Human-readable key currently bound to tool-output expansion, e.g. `Ctrl+O`. */
 export function expandKeyHint(): string {
-	const keys = getKeybindings().getKeys(EXPAND_ACTION);
+	const keys = getKeybindings().keysFor(EXPAND_ACTION);
 	return formatKeyHints(keys.length > 0 ? keys : [DEFAULT_EXPAND_KEY]);
+}
+
+/** A symbol glyph colored with a theme color key. */
+function styledSymbol(theme: Theme, key: string, color: string): string {
+	return theme.fg(color, theme.symbols.symbol(key));
 }
 
 // =============================================================================
@@ -158,25 +165,25 @@ export { formatAge, formatBytes, formatCount, formatDuration, pluralize } from "
 export function formatStatusIcon(status: ToolUIStatus, theme: Theme, spinnerFrame?: number): string {
 	switch (status) {
 		case "success":
-			return theme.styledSymbol("status.success", "success");
+			return styledSymbol(theme, "status.success", "success");
 		case "done":
-			return theme.styledSymbol("status.done", "success");
+			return styledSymbol(theme, "status.done", "success");
 		case "error":
-			return theme.styledSymbol("status.error", "error");
+			return styledSymbol(theme, "status.error", "error");
 		case "warning":
-			return theme.styledSymbol("status.warning", "warning");
+			return styledSymbol(theme, "status.warning", "warning");
 		case "info":
-			return theme.styledSymbol("status.info", "accent");
+			return styledSymbol(theme, "status.info", "accent");
 		case "pending":
-			return theme.styledSymbol("status.pending", "muted");
+			return styledSymbol(theme, "status.pending", "muted");
 		case "running":
 			if (spinnerFrame !== undefined) {
-				const frames = theme.spinnerFrames;
+				const frames = theme.symbols.spinnerFrames;
 				return frames[spinnerFrame % frames.length];
 			}
-			return theme.styledSymbol("status.running", "accent");
+			return styledSymbol(theme, "status.running", "accent");
 		case "aborted":
-			return theme.styledSymbol("status.aborted", "error");
+			return styledSymbol(theme, "status.aborted", "error");
 	}
 }
 
@@ -194,8 +201,8 @@ export function formatExpandHint(theme: Theme, expanded?: boolean, hasMore?: boo
  * Format a badge like [done] or [failed] with brackets and color.
  */
 export function formatBadge(label: string, color: ToolUIColor, theme: Theme): string {
-	const left = theme.format.bracketLeft;
-	const right = theme.format.bracketRight;
+	const left = theme.symbols.symbol("format.bracketLeft");
+	const right = theme.symbols.symbol("format.bracketRight");
 	return theme.fg(color, `${left}${label}${right}`);
 }
 
@@ -255,7 +262,7 @@ export function capPreviewLines(
 }
 
 export function formatMeta(meta: string[], theme: Theme): string {
-	return meta.length > 0 ? ` ${theme.fg("muted", meta.join(theme.sep.dot))}` : "";
+	return meta.length > 0 ? ` ${theme.fg("muted", meta.join(theme.symbols.symbol("sep.dot")))}` : "";
 }
 
 function sanitizeErrorText(message: string | undefined): string {
@@ -264,7 +271,7 @@ function sanitizeErrorText(message: string | undefined): string {
 }
 
 export function formatErrorMessage(message: string | undefined, theme: Theme): string {
-	return `${theme.styledSymbol("status.error", "error")} ${theme.fg("error", `Error: ${sanitizeErrorText(message)}`)}`;
+	return `${styledSymbol(theme, "status.error", "error")} ${theme.fg("error", `Error: ${sanitizeErrorText(message)}`)}`;
 }
 
 /**
@@ -279,7 +286,7 @@ export function formatErrorDetail(message: string | undefined, theme: Theme): st
 }
 
 export function formatEmptyMessage(message: string, theme: Theme): string {
-	return `${theme.styledSymbol("status.warning", "warning")} ${theme.fg("muted", message)}`;
+	return `${styledSymbol(theme, "status.warning", "warning")} ${theme.fg("muted", message)}`;
 }
 
 // =============================================================================
@@ -312,7 +319,7 @@ export interface ToolUITitleOptions {
 }
 
 export function formatTitle(label: string, theme: Theme, options?: ToolUITitleOptions): string {
-	const content = options?.bold === false ? label : theme.bold(label);
+	const content = options?.bold === false ? label : theme.style("strong", label);
 	return theme.fg("toolTitle", content);
 }
 
@@ -395,8 +402,8 @@ export function formatDiagnostics(
 	}
 
 	const headerIcon = diag.errored
-		? theme.styledSymbol("status.error", "error")
-		: theme.styledSymbol("status.warning", "warning");
+		? styledSymbol(theme, "status.error", "error")
+		: styledSymbol(theme, "status.warning", "warning");
 	const summary = sanitizeDiagnosticDisplayText(diag.summary);
 	const summaryTag = summary ? ` ${theme.fg("dim", `(${summary})`)}` : "";
 	let output = `\n\n${headerIcon} ${theme.fg("toolTitle", options?.title ?? "Diagnostics")}${summaryTag}`;
@@ -434,7 +441,7 @@ export function formatDiagnostics(
 		const remainingDiagsAfter = files.slice(fi + 1).reduce((sum, [, d]) => sum + d.length, 0) + unparsed.length;
 		const willShowAllRemaining = diagsShown + remainingDiagsInFile + remainingDiagsAfter <= maxDiags;
 		const isLastFileNode = fi === files.length - 1 && unparsed.length === 0 && willShowAllRemaining;
-		const fileBranch = isLastFileNode ? theme.tree.last : theme.tree.branch;
+		const fileBranch = isLastFileNode ? theme.symbols.symbol("tree.last") : theme.symbols.symbol("tree.branch");
 
 		const fileIcon = theme.fg("muted", getLangIcon(filePath));
 		output += `\n ${theme.fg("dim", fileBranch)} ${fileIcon} ${theme.fg("accent", filePath)}`;
@@ -449,18 +456,18 @@ export function formatDiagnostics(
 			const isVeryLast = isTreeEnd(fi, di, null);
 			const diagBranch = isLastFileNode
 				? isLastVisibleInFile || isVeryLast
-					? `  ${theme.tree.last}`
-					: `  ${theme.tree.branch}`
+					? `  ${theme.symbols.symbol("tree.last")}`
+					: `  ${theme.symbols.symbol("tree.branch")}`
 				: isLastVisibleInFile || isVeryLast
-					? `${theme.tree.vertical} ${theme.tree.last}`
-					: `${theme.tree.vertical} ${theme.tree.branch}`;
+					? `${theme.symbols.symbol("tree.vertical")} ${theme.symbols.symbol("tree.last")}`
+					: `${theme.symbols.symbol("tree.vertical")} ${theme.symbols.symbol("tree.branch")}`;
 
 			const sevIcon =
 				d.severity === "error"
-					? theme.styledSymbol("status.error", "error")
+					? styledSymbol(theme, "status.error", "error")
 					: d.severity === "warning"
-						? theme.styledSymbol("status.warning", "warning")
-						: theme.styledSymbol("status.info", "muted");
+						? styledSymbol(theme, "status.warning", "warning")
+						: styledSymbol(theme, "status.info", "muted");
 			const location = theme.fg("dim", `:${d.line}:${d.col}`);
 			const codeTag = d.code ? theme.fg("dim", ` (${d.code})`) : "";
 			const msgColor = d.severity === "error" ? "error" : d.severity === "warning" ? "warning" : "toolOutput";
@@ -473,7 +480,7 @@ export function formatDiagnostics(
 	for (let ui = 0; ui < unparsed.length && diagsShown < maxDiags; ui++) {
 		const msg = unparsed[ui];
 		const isVeryLast = isTreeEnd(-1, null, ui);
-		const branch = isVeryLast ? theme.tree.last : theme.tree.branch;
+		const branch = isVeryLast ? theme.symbols.symbol("tree.last") : theme.symbols.symbol("tree.branch");
 		const color = msg.includes("[error]") ? "error" : msg.includes("[warning]") ? "warning" : "dim";
 		output += `\n ${theme.fg("dim", branch)} ${theme.fg(color, msg)}`;
 		diagsShown++;
@@ -481,7 +488,7 @@ export function formatDiagnostics(
 
 	if (totalDiags > diagsShown) {
 		const remaining = totalDiags - diagsShown;
-		output += `\n ${theme.fg("dim", theme.tree.last)} ${theme.fg(
+		output += `\n ${theme.fg("dim", theme.symbols.symbol("tree.last"))} ${theme.fg(
 			"muted",
 			`… ${remaining} more`,
 		)} ${formatExpandHint(theme)}`;
@@ -776,7 +783,7 @@ export function formatScreenshot(opts: {
 }
 
 export function wrapBrackets(text: string, theme: Theme): string {
-	return `${theme.format.bracketLeft}${text}${theme.format.bracketRight}`;
+	return `${theme.symbols.symbol("format.bracketLeft")}${text}${theme.symbols.symbol("format.bracketRight")}`;
 }
 
 export const PARSE_ERRORS_LIMIT = 20;
@@ -829,7 +836,7 @@ export function createCachedComponent(
 	getExpanded: () => boolean,
 	compute: (width: number, expanded: boolean) => string[],
 	options: { paddingX?: number } = {},
-): Component {
+): RowsComponent {
 	let cached: { key: bigint; lines: string[] } | undefined;
 	return {
 		render(width: number): readonly string[] {

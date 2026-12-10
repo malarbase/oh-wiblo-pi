@@ -6,7 +6,7 @@
  * permits it. Falls back to plain text when disabled.
  */
 import * as url from "node:url";
-import { TERMINAL } from "@oh-my-pi/pi-tui";
+import { terminalCapabilities } from "@oh-my-pi/pi-tui/driver/session";
 import { isSettingsInitialized, settings } from "../config/settings";
 import {
 	LocalProtocolHandler,
@@ -55,7 +55,7 @@ export function isHyperlinkEnabled(): boolean {
 	// auto: respect terminal capabilities and NO_COLOR
 	if (Bun.env.NO_COLOR) return false;
 	if (!process.stdout.isTTY) return false;
-	return TERMINAL.hyperlinks;
+	return terminalCapabilities().hyperlinks;
 }
 
 function safeHyperlinkUri(uri: string): string | undefined {

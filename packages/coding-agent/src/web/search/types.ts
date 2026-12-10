@@ -3,7 +3,7 @@
  *
  * Unified types for web search responses across supported providers.
  * The canonical provider ids, labels, and response shapes live in
- * `@oh-my-pi/pi-tui/tools/web-search-types` and are re-exported here.
+ * `./provider-types` and are re-exported here.
  * The fork widens them with its serpapi and google-ai engines.
  */
 
@@ -11,7 +11,7 @@ import type { WebSearchGrounding } from "@oh-my-pi/pi-catalog/types";
 import {
 	SEARCH_PROVIDER_LABELS as UPSTREAM_SEARCH_PROVIDER_LABELS,
 	type SearchProviderId as UpstreamSearchProviderId,
-} from "@oh-my-pi/pi-tui/tools/web-search-types";
+} from "./provider-types";
 
 export * from "./provider-types";
 

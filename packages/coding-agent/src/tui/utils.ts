@@ -1,11 +1,14 @@
 /**
  * Shared helpers for tool-rendered UI components.
  */
-import { padding, visibleWidth } from "@oh-my-pi/pi-tui";
-import type { Theme, ThemeBg } from "@oh-my-pi/pi-tui/theme";
+import { padding, visibleWidth } from "@oh-my-pi/pi-tui/utils";
+import type { Theme } from "@oh-my-pi/pi-tui/theme";
 import type { State } from "./types";
 
-export { Ellipsis, truncateToWidth } from "@oh-my-pi/pi-tui";
+export { Ellipsis, truncateToWidth } from "@oh-my-pi/pi-tui/utils";
+
+/** Theme color keys accepted by the background helpers in this module. */
+export type ThemeBg = string;
 
 /** Cached typed-array scratch space for hashing non-string primitives. */
 const hashBuf = new ArrayBuffer(8);
@@ -78,15 +81,16 @@ export interface RenderCache {
 }
 
 export function buildTreePrefix(ancestors: boolean[], theme: Theme): string {
-	return ancestors.map(hasNext => (hasNext ? `${theme.tree.vertical}  ` : "   ")).join("");
+	const vertical = theme.symbols.symbol("tree.vertical");
+	return ancestors.map(hasNext => (hasNext ? `${vertical}  ` : "   ")).join("");
 }
 
 export function getTreeBranch(isLast: boolean, theme: Theme): string {
-	return isLast ? theme.tree.last : theme.tree.branch;
+	return theme.symbols.symbol(isLast ? "tree.last" : "tree.branch");
 }
 
 export function getTreeContinuePrefix(isLast: boolean, theme: Theme): string {
-	return isLast ? "   " : `${theme.tree.vertical}  `;
+	return isLast ? "   " : `${theme.symbols.symbol("tree.vertical")}  `;
 }
 
 export function padToWidth(text: string, width: number, bgFn?: (s: string) => string): string {

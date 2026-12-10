@@ -1,23 +1,29 @@
 /**
  * Provider Onboarding Wizard
  *
- * Interactive multi-step wizard for adding a new model provider.
- * Composes SchemaDrivenWizard for config fields with provider-specific
- * orchestration (name validation, auth flow, model addition, confirm).
+ * Interactive multi-step wizard for adding a new model provider. Composes
+ * SchemaDrivenWizard for config fields with provider-specific orchestration
+ * (name validation, config fields, confirm). `runProviderOnboarding` mounts
+ * the sheet on the current shell and awaits its outcome.
  */
-import { Container, Input, matchesKey, Spacer, Text } from "@oh-my-pi/pi-tui";
+import { jsx, type JSXNode, type KeyEvent, type PasteEvent, signal, untrack } from "@oh-my-pi/pi-tui";
+import type { TspSpan } from "@oh-my-pi/pi-wire";
 import { ProviderConfigSchema } from "../../config/models-config-schema";
 import { addProviderToModelsConfig } from "../../config/models-config-writer";
 import { introspectSchema, type WizardField } from "../../config/schema-introspector";
-import { theme } from "@oh-my-pi/pi-tui/theme";
-import { matchesAppInterrupt } from "@oh-my-pi/pi-tui/keybinding-matchers";
-import { DynamicBorder } from "./dynamic-border";
-import { SchemaDrivenWizard } from "./schema-driven-wizard";
+import { getKeybindings } from "../../config/keybindings/keybindings";
+import { matchesAppInterrupt, matchesSelectCancel } from "../../config/keybindings/matchers";
+import { editLine, type LineState } from "../../ui/overlays/settings/line-edit";
+import type { InteractiveModeContext } from "../types";
+import { SchemaDrivenWizard, SchemaDrivenWizardView } from "./schema-driven-wizard";
 
 export interface ProviderOnboardingResult {
 	providerName: string;
 	providerConfig: Record<string, unknown>;
 }
+
+/** What {@link runProviderOnboarding} resolves to. */
+export type ProviderOnboardingOutcome = { saved: true } & ProviderOnboardingResult | { saved: false };
 
 type OnboardingStep = "name" | "config" | "confirm";
 
@@ -97,185 +103,95 @@ function buildProviderFields(): WizardField[] {
 	});
 }
 
-/**
- * Provider onboarding wizard component.
- */
-export class ProviderOnboardingWizard extends Container {
-	#step: OnboardingStep = "name";
-	#providerName = "";
-	#configValues: Record<string, unknown> = {};
-	#contentContainer: Container;
-	#inputField: Input | null = null;
-	#configWizard: SchemaDrivenWizard | null = null;
-	#validationError: string | null = null;
-	#onComplete: (result: ProviderOnboardingResult) => void;
-	#onCancel: () => void;
-	#onRender: () => void;
+/** Step state for one provider onboarding run. */
+export class ProviderOnboardingModel {
+	readonly rev = signal(0);
+	readonly step = signal<OnboardingStep>("name");
+	readonly name = signal("");
+	readonly cursor = signal(0);
+	readonly error = signal<string | undefined>(undefined);
+	config: SchemaDrivenWizard | undefined;
+	configValues: Record<string, unknown> = {};
 
-	constructor(onComplete: (result: ProviderOnboardingResult) => void, onCancel: () => void, onRender: () => void) {
-		super();
-		this.#onComplete = onComplete;
-		this.#onCancel = onCancel;
-		this.#onRender = onRender;
+	constructor(
+		private readonly onComplete: (result: ProviderOnboardingResult) => void,
+		private readonly onCancel: () => void,
+		private readonly onChange: () => void = () => {},
+	) {}
 
-		this.addChild(new DynamicBorder());
-		this.addChild(new Spacer(1));
-		this.addChild(new Text(theme.bold(theme.fg("accent", "Add Provider")), 0, 0));
-		this.addChild(new Spacer(1));
-
-		this.#contentContainer = new Container();
-		this.addChild(this.#contentContainer);
-
-		this.addChild(new Spacer(1));
-		this.addChild(new DynamicBorder());
-
-		this.#renderStep();
+	key(key: KeyEvent): boolean {
+		if (matchesAppInterrupt(key) || matchesSelectCancel(key)) {
+			this.onCancel();
+			return true;
+		}
+		const step = untrack(this.step);
+		if (step === "config" && this.config) return this.config.key(key);
+		if (getKeybindings().matches(key, "tui.input.submit") || key.id === "enter" || key.id === "return") {
+			if (step === "name") this.#saveNameAndProceed();
+			else if (step === "confirm") void this.#doSave();
+			return true;
+		}
+		if (step === "name") {
+			const next = editLine({ text: untrack(this.name), cursor: untrack(this.cursor) }, key);
+			if (next) {
+				this.name.set(next.text);
+				this.cursor.set(next.cursor);
+				this.#touch();
+				return true;
+			}
+		}
+		return false;
 	}
 
-	handleInput(data: string): void {
-		if (matchesAppInterrupt(data)) {
-			this.#onCancel();
-			return;
-		}
+	paste(text: string): void {
+		if (untrack(this.step) !== "name") return;
+		const before = untrack(this.name);
+		const at = untrack(this.cursor);
+		this.name.set(before.slice(0, at) + text + before.slice(at));
+		this.cursor.set(at + text.length);
+		this.#touch();
+	}
 
-		if (this.#step === "name" && this.#inputField) {
-			if (matchesKey(data, "enter") || matchesKey(data, "return") || data === "\n") {
-				this.#saveNameAndProceed();
-				return;
-			}
-			this.#inputField.handleInput(data);
-			return;
-		}
-
-		if (this.#step === "config" && this.#configWizard) {
-			this.#configWizard.handleInput(data);
-			return;
-		}
-
-		if (this.#step === "confirm") {
-			if (matchesKey(data, "enter") || matchesKey(data, "return") || data === "\n") {
-				void this.#doSave();
-				return;
-			}
-		}
+	#touch(): void {
+		this.rev.set(untrack(this.rev) + 1);
+		this.onChange();
 	}
 
 	#saveNameAndProceed(): void {
-		if (!this.#inputField) return;
-		const name = this.#inputField.getValue().trim();
-
+		const name = untrack(this.name).trim();
 		if (!name) {
-			this.#validationError = "Provider name is required";
-			this.#renderStep();
+			this.error.set("Provider name is required");
+			this.#touch();
 			return;
 		}
-
 		if (!/^[a-zA-Z0-9_-]+$/.test(name)) {
-			this.#validationError = "Name can only contain letters, numbers, dashes, and underscores";
-			this.#renderStep();
+			this.error.set("Name can only contain letters, numbers, dashes, and underscores");
+			this.#touch();
 			return;
 		}
-
-		this.#providerName = name;
-		this.#validationError = null;
-		this.#step = "config";
-		this.#renderConfigStep();
-	}
-
-	#renderStep(): void {
-		this.#contentContainer.clear();
-		this.#inputField = null;
-
-		switch (this.#step) {
-			case "name":
-				this.#renderNameStep();
-				break;
-			case "confirm":
-				this.#renderConfirmStep();
-				break;
-		}
-	}
-
-	#renderNameStep(): void {
-		this.#contentContainer.addChild(new Text(theme.fg("accent", "Step 1: Provider Name"), 0, 0));
-		this.#contentContainer.addChild(new Spacer(1));
-		this.#contentContainer.addChild(new Text("Enter a unique name for this provider:", 0, 0));
-		this.#contentContainer.addChild(new Spacer(1));
-
-		this.#inputField = new Input();
-		this.#inputField.setValue(this.#providerName);
-		this.#contentContainer.addChild(this.#inputField);
-		this.#contentContainer.addChild(new Spacer(1));
-
-		if (this.#validationError) {
-			this.#contentContainer.addChild(new Text(theme.fg("error", `✗ ${this.#validationError}`), 0, 0));
-			this.#contentContainer.addChild(new Spacer(1));
-		}
-
-		this.#contentContainer.addChild(new Text(theme.fg("muted", "[Enter to continue, Esc to cancel]"), 0, 0));
-		this.#onRender();
-	}
-
-	#renderConfigStep(): void {
-		// Replace this wizard with a SchemaDrivenWizard for provider config
-		const fields = buildProviderFields();
-		this.#configWizard = new SchemaDrivenWizard(
-			`Provider: ${this.#providerName}`,
-			fields,
+		this.name.set(name);
+		this.cursor.set(name.length);
+		this.error.set(undefined);
+		this.step.set("config");
+		this.config = new SchemaDrivenWizard(
+			`Provider: ${name}`,
+			buildProviderFields(),
 			values => {
-				this.#configValues = values;
-				this.#step = "confirm";
-				this.#renderConfirmStep();
+				this.configValues = values;
+				this.config = undefined;
+				this.step.set("confirm");
+				this.#touch();
 			},
-			() => this.#onCancel(),
-			() => this.#onRender(),
+			() => this.onCancel(),
+			() => this.#touch(),
 		);
-
-		// Replace children with config wizard
-		this.clear();
-		this.addChild(this.#configWizard);
-		this.#onRender();
-	}
-
-	#renderConfirmStep(): void {
-		// Rebuild the container structure since config wizard replaced children
-		this.clear();
-		this.#configWizard = null;
-
-		this.addChild(new DynamicBorder());
-		this.addChild(new Spacer(1));
-		this.addChild(new Text(theme.bold(theme.fg("accent", "Add Provider")), 0, 0));
-		this.addChild(new Spacer(1));
-
-		this.#contentContainer = new Container();
-		this.addChild(this.#contentContainer);
-
-		this.addChild(new Spacer(1));
-		this.addChild(new DynamicBorder());
-
-		this.#contentContainer.addChild(new Text(theme.fg("accent", "Confirm Provider Configuration"), 0, 0));
-		this.#contentContainer.addChild(new Spacer(1));
-
-		this.#contentContainer.addChild(new Text(theme.bold(`Name: ${this.#providerName}`), 0, 0));
-		this.#contentContainer.addChild(new Spacer(1));
-
-		for (const [key, value] of Object.entries(this.#configValues)) {
-			if (value === undefined || value === "" || value === false) continue;
-			const label = PROVIDER_LABELS[key] ?? key;
-			this.#contentContainer.addChild(new Text(`  ${label}: ${JSON.stringify(value)}`, 0, 0));
-		}
-
-		this.#contentContainer.addChild(new Spacer(1));
-		this.#contentContainer.addChild(new Text(theme.fg("muted", "[Enter to save, Esc to cancel]"), 0, 0));
-		this.#onRender();
+		this.#touch();
 	}
 
 	async #doSave(): Promise<void> {
-		// Build provider config from values, filtering out empty/undefined/false defaults
 		const config: Record<string, unknown> = {};
-		for (const [key, value] of Object.entries(this.#configValues)) {
+		for (const [key, value] of Object.entries(this.configValues)) {
 			if (value === undefined || value === "" || value === false) continue;
-			// Handle nested keys (e.g. compat.thinkingFormat)
 			if (key.includes(".")) {
 				const [parent, child] = key.split(".") as [string, string];
 				if (!config[parent]) config[parent] = {};
@@ -284,8 +200,110 @@ export class ProviderOnboardingWizard extends Container {
 				config[key] = value;
 			}
 		}
+		const providerName = untrack(this.name);
+		await addProviderToModelsConfig(providerName, config);
+		this.onComplete({ providerName, providerConfig: config });
+	}
+}
 
-		await addProviderToModelsConfig(this.#providerName, config);
-		this.#onComplete({ providerName: this.#providerName, providerConfig: config });
+function line(text: string, tone?: TspSpan["s"]): JSXNode {
+	return jsx("text", { spans: tone ? [{ s: tone, t: text }] : [{ t: text }], wrap: "word" });
+}
+
+function nameStep(model: ProviderOnboardingModel): JSXNode[] {
+	const parts: JSXNode[] = [
+		line("Step 1: Provider Name", "accent"),
+		line("Enter a unique name for this provider:"),
+		jsx("input", {
+			key: "name",
+			prompt: "> ",
+			text: () => {
+				model.rev();
+				return untrack(model.name);
+			},
+			cursor: () => {
+				model.rev();
+				return untrack(model.cursor);
+			},
+			sendable: false,
+		}),
+	];
+	const error = untrack(model.error);
+	if (error) parts.push(line(`✗ ${error}`, "error"));
+	parts.push(line("[Enter to continue, Esc to cancel]", "muted"));
+	return [jsx("col", { key: "name-step", gap: "sm", children: parts })];
+}
+
+function confirmStep(model: ProviderOnboardingModel): JSXNode[] {
+	const parts: JSXNode[] = [
+		line("Confirm Provider Configuration", "accent"),
+		line(untrack(model.name), "accent"),
+	];
+	for (const [key, value] of Object.entries(model.configValues)) {
+		if (value === undefined || value === "" || value === false) continue;
+		parts.push(line(`  ${PROVIDER_LABELS[key] ?? key}: ${JSON.stringify(value)}`));
+	}
+	parts.push(line("[Enter to save, Esc to cancel]", "muted"));
+	return [jsx("col", { key: "confirm-step", gap: "sm", children: parts })];
+}
+
+/** The provider onboarding sheet, driven by `model`. */
+export function ProviderOnboarding(props: { readonly model: ProviderOnboardingModel }): JSXNode {
+	const model = props.model;
+	return jsx(
+		"col",
+		{
+			role: "omp.providerOnboarding",
+			onKey: (key: KeyEvent) => model.key(key),
+			onPaste: (paste: PasteEvent) => {
+				model.paste(paste.text);
+				return true;
+			},
+			children: () => {
+				model.rev();
+				const step = untrack(model.step);
+				const body: JSXNode[] = [];
+				if (step === "config" && model.config) {
+					body.push(
+						jsx("col", {
+							key: "config-step",
+							gap: "sm",
+							children: [
+								line(`Provider: ${untrack(model.name)}`, "accent"),
+								jsx(SchemaDrivenWizardView, { model: model.config }),
+							],
+						}),
+					);
+				} else if (step === "confirm") {
+					body.push(...confirmStep(model));
+				} else {
+					body.push(...nameStep(model));
+				}
+				return jsx("overlay", {
+					key: "sheet",
+					role: "omp.overlay.providerOnboarding",
+					head: "Add Provider",
+					anchor: "center",
+					size: "md",
+					modal: true,
+					children: jsx("col", { gap: "lg", children: body }),
+				});
+			},
+		},
+	);
+}
+
+/** Mount the wizard on `ctx`'s shell and resolve with what the user did. */
+export async function runProviderOnboarding(ctx: InteractiveModeContext): Promise<ProviderOnboardingOutcome> {
+	const { promise, resolve } = Promise.withResolvers<ProviderOnboardingOutcome>();
+	const model = new ProviderOnboardingModel(
+		result => resolve({ saved: true, ...result }),
+		() => resolve({ saved: false }),
+	);
+	const overlay = ctx.shell.overlays.show(() => jsx(ProviderOnboarding, { model }));
+	try {
+		return await promise;
+	} finally {
+		overlay.close();
 	}
 }

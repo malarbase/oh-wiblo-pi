@@ -7,7 +7,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { type } from "@oh-my-pi/omptype";
-import * as zodModule from "@oh-my-pi/omptype/zod";
+import * as zod from "@oh-my-pi/omptype/zod";
 import { getAgentDir, getProjectDir, isEnoent, logger } from "@oh-my-pi/pi-utils";
 import { getConfigDirs } from "../../config";
 
@@ -16,7 +16,7 @@ import { getCodingAgentApi } from "../host-api";
 import * as typebox from "../legacy-typebox";
 import { assertBunCanImport } from "../module-path";
 import { GreenCommand } from "./bundled/ci-green";
-import { AnnotateCommand } from "./bundled/annotate";
+import { AnnotateCommand } from "./bundled/annotate/command";
 import { InstallBinaryCommand } from "./bundled/install-binary";
 import { ReviewCommand } from "./bundled/review";
 import type {

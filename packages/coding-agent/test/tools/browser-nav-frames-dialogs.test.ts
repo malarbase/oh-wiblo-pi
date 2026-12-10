@@ -158,27 +158,27 @@ test("lists a frame whose URL does not parse without its control characters", ()
 describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", () => {
 	test("drives history and SPA navigation without reloading", async () => {
 		const tab = await open("nav", "one");
-		await tab.call("goto", url("two"));
+		await tab.call<unknown>("goto", url("two"));
 		for (const [method, target] of [
 			["back", "one"],
 			["forward", "two"],
 		] as const) {
-			await tab.call(method);
-			expect(await tab.call("url")).toBe(url(target));
+			await tab.call<unknown>(method);
+			expect(await tab.call<unknown>("url")).toBe(url(target));
 		}
 		const loads = "return await tab.evaluate(() => Number(sessionStorage.getItem('loads')));";
 		const before = await tab.run<number>(loads);
-		await tab.call("reload");
-		expect(await tab.call("url")).toBe(url("two"));
-		expect(await tab.run(loads)).toBe(before + 1);
-		expect(await tab.call("pushState", url("spa"))).toBe(url("spa"));
-		expect(await tab.run(loads)).toBe(before + 1);
+		await tab.call<unknown>("reload");
+		expect(await tab.call<unknown>("url")).toBe(url("two"));
+		expect(await tab.run<unknown>(loads)).toBe(before + 1);
+		expect(await tab.call<unknown>("pushState", url("spa"))).toBe(url("spa"));
+		expect(await tab.run<unknown>(loads)).toBe(before + 1);
 	}, 30_000);
 
 	test("navigates while a child frame never finishes loading", async () => {
 		const tab = await open("stuck", "one");
 		expect(
-			await tab.run(
+			await tab.run<unknown>(
 				`
 			await tab.goto(${JSON.stringify(url("late-frame"))});
 			const wait = { waitUntil: "domcontentloaded" };
@@ -217,12 +217,12 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 		const tab = await open("own-dialogs", "card");
 		// Before: the alert auto-accept won the race and the run's accept failed as an unhandled rejection.
 		expect(
-			await tab.run(
+			await tab.run<unknown>(
 				'page.on("dialog", dialog => dialog.accept()); return await page.evaluate(() => { alert("hi"); return "continued"; });',
 			),
 		).toBe("continued");
 		expect(
-			await tab.run(
+			await tab.run<unknown>(
 				'page.on("dialog", dialog => dialog.accept()); const answer = await page.evaluate(() => confirm("ok?")); return { answer, state: await tab.dialog() };',
 			),
 		).toEqual({ answer: true, state: { open: false } });
@@ -230,7 +230,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 
 	test("auto-accepts alerts, accepts pending confirm/prompt dialogs, and can auto-dismiss", async () => {
 		const tab = await open("dialogs");
-		expect(await tab.run('return await tab.evaluate(() => { alert("notice"); return "continued"; });')).toBe(
+		expect(await tab.run<unknown>('return await tab.evaluate(() => { alert("notice"); return "continued"; });')).toBe(
 			"continued",
 		);
 		const cases = [
@@ -250,16 +250,16 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 			},
 		];
 		for (const { type, prompt, dialog, reply, expected } of cases) {
-			const opened = await tab.run(`await tab.evaluate(() => {
+			const opened = await tab.run<unknown>(`await tab.evaluate(() => {
 				requestAnimationFrame(() => { globalThis.answer = ${prompt}; });
 			}); ${waitForOpen}`);
 			expect(opened).toEqual({ open: true, type, ...dialog });
-			await tab.call("handleDialog", reply);
-			expect(await tab.run("return await tab.evaluate(() => globalThis.answer);")).toBe(expected);
+			await tab.call<unknown>("handleDialog", reply);
+			expect(await tab.run<unknown>("return await tab.evaluate(() => globalThis.answer);")).toBe(expected);
 		}
-		await tab.call("setDialogs", "dismiss");
-		expect(await tab.run('return await tab.evaluate(() => confirm("auto-dismissed"));')).toBe(false);
-		await tab.call("setDialogs", null);
+		await tab.call<unknown>("setDialogs", "dismiss");
+		expect(await tab.run<unknown>('return await tab.evaluate(() => confirm("auto-dismissed"));')).toBe(false);
+		await tab.call<unknown>("setDialogs", null);
 	}, 30_000);
 
 	test("returns from a click that opens a confirm and fails page calls until it is answered", async () => {
@@ -291,12 +291,12 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 			if (!target) throw new Error("tab target not found");
 			const session = await target.createCDPSession();
 			await session.send("Page.enable");
-			await tab.run(`await tab.evaluate(() => {
+			await tab.run<unknown>(`await tab.evaluate(() => {
 				requestAnimationFrame(() => { globalThis.answer = confirm("Leave?"); });
 			}); ${waitForOpen}`);
 			await session.send("Page.handleJavaScriptDialog", { accept: false });
 			expect(
-				await tab.run(`
+				await tab.run<unknown>(`
 				await wait(async () => !(await tab.dialog()).open, { timeout: 2000, interval: 10 });
 				return { dialog: await tab.dialog(), answered: await tab.evaluate(() => globalThis.answer) };
 			`),
@@ -314,7 +314,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 			selector: 'iframe[id="f"]',
 		});
 		expect(
-			await tab.run(`
+			await tab.run<unknown>(`
 			const f = await tab.frame("#f");
 			await f.fill("#in", "run");
 			let invalid;
@@ -322,8 +322,8 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 			return [await f.text("#out"), await f.text(), invalid];
 		`),
 		).toEqual(["run", expect.stringContaining("run"), expect.stringContaining("selector must be a string")]);
-		await tab.chain(["frame", "#f"], ["fill", "#in", "direct"]);
-		expect(await tab.chain(["frame", "#f"], ["text", "#out"])).toBe("direct");
+		await tab.chain<unknown>(["frame", "#f"], ["fill", "#in", "direct"]);
+		expect(await tab.chain<unknown>(["frame", "#f"], ["text", "#out"])).toBe("direct");
 	}, 30_000);
 
 	test("lists the page's child frames when tab.frame() finds none", async () => {
@@ -348,8 +348,8 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 			if (page === "observe-shadow-frame") return;
 			const all = await tab.call<{ elements: ObservedElement[] }>("observe", {});
 			expect(names(all.elements)).toEqual([...inside, "button:Outside"]);
-			await tab.chain(["id", all.elements.find(element => element.name === "Card")!.id], ["fill", "4242"]);
-			expect(await tab.chain(["frame", "#pay"], ["value", "input"])).toBe("4242");
+			await tab.chain<unknown>(["id", all.elements.find(element => element.name === "Card")!.id], ["fill", "4242"]);
+			expect(await tab.chain<unknown>(["frame", "#pay"], ["value", "input"])).toBe("4242");
 		},
 		30_000,
 	);
@@ -396,7 +396,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser navigation, frames, and dialogs", 
 		abort.abort();
 		expect(await rejectionOf(run)).toMatchObject({ message: "Operation aborted" });
 		await expect(Promise.race([dropped, Bun.sleep(5_000).then(() => "still loading")])).resolves.toBe("stopped");
-		expect(await tab.run("return { url: page.url(), failedCalls: globalThis.failedCalls ?? 0 };")).toEqual({
+		expect(await tab.run<unknown>("return { url: page.url(), failedCalls: globalThis.failedCalls ?? 0 };")).toEqual({
 			url: url("one"),
 			failedCalls: 0,
 		});

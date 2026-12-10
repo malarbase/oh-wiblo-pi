@@ -331,7 +331,7 @@ describe("queued user delivery policy", () => {
 		expect(fx.recalls()).toBe(1);
 	});
 
-	it.each(BACKENDS)("discards late real %s recall after the queue is replaced", async backendId => {
+	it.each([...BACKENDS])("discards late real %s recall after the queue is replaced", async backendId => {
 		const held = gate();
 		const fx = await setupMemory(backendId, async attempt => {
 			if (attempt > 1) return "current recall";
@@ -349,7 +349,7 @@ describe("queued user delivery policy", () => {
 		fx.expectPrompt(0, "current recall", "discarded recall");
 	});
 
-	it.each(BACKENDS)("does not carry pending real %s recall into a replacement session", async backendId => {
+	it.each([...BACKENDS])("does not carry pending real %s recall into a replacement session", async backendId => {
 		const fx = await setupMemory(backendId, attempt => `session-recall-${attempt}`);
 		await fx.interrupt(
 			() => session.steer("old session task"),
@@ -596,17 +596,16 @@ describe("queued user delivery policy", () => {
 		);
 		const normalizeImages = SessionProviderBoundary.prototype.normalizeImagesForModel;
 		let changed = false;
-		vi.spyOn(SessionProviderBoundary.prototype, "normalizeImagesForModel").mockImplementation(async function (
-			this: SessionProviderBoundary,
-			images,
-		) {
-			const normalized = await normalizeImages.call(this, images);
-			if (!changed) {
-				changed = true;
-				await session.setActiveToolsByName(["new_tool"]);
-			}
-			return normalized;
-		});
+		vi.spyOn(SessionProviderBoundary.prototype, "normalizeImagesForModel").mockImplementation(
+			async function (this: SessionProviderBoundary, images) {
+				const normalized = await normalizeImages.call(this, images);
+				if (!changed) {
+					changed = true;
+					await session.setActiveToolsByName(["new_tool"]);
+				}
+				return normalized;
+			},
+		);
 		await session.steer("image policy");
 		await session.waitForIdle();
 		expect(fx.requests.map(request => request.tools?.map(tool => tool.name))).toEqual([["new_tool"]]);

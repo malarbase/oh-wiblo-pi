@@ -114,8 +114,13 @@ export interface PrewalkCoordinatorHost {
 	setModelTemporary(
 		model: Model,
 		thinkingLevel?: ConfiguredThinkingLevel,
-		isCurrent?: () => boolean,
-		metadataResolved?: boolean,
+		options?: {
+			/** Plan-yolo hand-off: record an ephemeral, non-persisted model change. */
+			ephemeral?: boolean;
+			/** Guard against a concurrent selection winning the switch. */
+			isCurrent?: () => boolean;
+			metadataResolved?: boolean;
+		},
 	): Promise<boolean>;
 	/** An automatic effort change: recorded and published, without taking ownership like a user selection. */
 	setThinkingLevel(level: ConfiguredThinkingLevel | undefined): void;
@@ -174,6 +179,7 @@ export class PrewalkCoordinator {
 	#planYolo: PlanYolo | undefined;
 	#planYoloPreviousNonMCPPresentation: { enabled: string[]; mounted: string[]; registered: string[] } | undefined;
 	#planYoloArmed = false;
+	#planYoloProposalHandler: PlanProposalHandler | undefined;
 	#handoff: PrewalkHandoff | undefined;
 	#selectionEpoch = 0;
 	/** The arm whose switch is in flight; `disarm()` clears it to cancel that switch and report it itself. */
@@ -682,7 +688,7 @@ export class PrewalkCoordinator {
 		metadataResolved?: boolean,
 	): Promise<boolean> {
 		if (!escalated || !routedModelsAreEqual(this.#host.model(), model)) {
-			return this.#host.setModelTemporary(model, thinkingLevel, isCurrent, metadataResolved);
+			return this.#host.setModelTemporary(model, thinkingLevel, { isCurrent, metadataResolved });
 		}
 		if (!isCurrent()) return false;
 		this.#host.setThinkingLevel(thinkingLevel);

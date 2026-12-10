@@ -400,7 +400,7 @@ describe.skipIf(!CHROMIUM_AVAILABLE)("browser uploadFile into a browser omp laun
 		try {
 			const file = path.join(tempDir, "recycled.txt");
 			await Bun.write(file, "outlives its worker");
-			expect(await tab.run(uploadCalls("recycled.txt", ["#direct"]), 15)).toEqual([]);
+			expect(await tab.run<string[]>(uploadCalls("recycled.txt", ["#direct"]), 15)).toEqual([]);
 			await fs.rm(file);
 			// Request interception that cannot be reset after the run moves the tab to a new worker.
 			const recycled = await tab.rawRun(
@@ -413,7 +413,7 @@ return "done";`,
 			);
 			expect(JSON.stringify(recycled.content)).toContain("reattached to a new worker");
 			expect(
-				await tab.run(`return await tab.evaluate(() => document.querySelector("#direct").files[0].text());`, 15),
+				await tab.run<string>(`return await tab.evaluate(() => document.querySelector("#direct").files[0].text());`, 15),
 			).toBe("outlives its worker");
 		} finally {
 			await tab.close();

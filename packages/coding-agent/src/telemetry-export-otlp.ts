@@ -27,13 +27,11 @@ import {
 	type Counter,
 	context,
 	type Histogram,
-	logs,
-	type Logger as OtelLogger,
 	type Meter,
 	metrics,
-	SeverityNumber,
 	trace,
 } from "@opentelemetry/api";
+import { logs, type AnyValueMap, type Logger as OtelLogger, SeverityNumber } from "@opentelemetry/api-logs";
 import { AsyncLocalStorageContextManager } from "@opentelemetry/context-async-hooks";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
@@ -402,6 +400,18 @@ function emitTelemetryWarningLog(warning: AgentTelemetryWarning): void {
 	emitOtelLog("warn", warning.message, attrs, "omp.telemetry.warning");
 }
 
+/** OTel logs use a narrower attribute type than the API's `Attributes` (which admits `unknown`). */
+function toAnyValueMap(attributes: Attributes): AnyValueMap {
+	const out: AnyValueMap = {};
+	for (const key in attributes) {
+		const value = attributes[key];
+		if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+			out[key] = value;
+		}
+	}
+	return out;
+}
+
 function emitOtelLog(
 	level: logger.LogLevel,
 	body: string,
@@ -420,7 +430,7 @@ function emitOtelLog(
 		severityNumber: LOG_SEVERITY[level],
 		severityText: level.toUpperCase(),
 		body,
-		attributes,
+		attributes: toAnyValueMap(attributes),
 		context: context.active(),
 	});
 }

@@ -1,8 +1,9 @@
 /**
  * Render a code or markdown cell with optional output section.
  */
-import { Markdown } from "@oh-my-pi/pi-tui";
-import { getMarkdownTheme, highlightCode, type Theme } from "@oh-my-pi/pi-tui/theme";
+import { highlightCode } from "@oh-my-pi/pi-tui/text/highlight";
+import { renderMarkdown } from "@oh-my-pi/pi-tui/text/markdown/render";
+import type { Theme } from "@oh-my-pi/pi-tui/theme";
 import {
 	formatDuration,
 	formatExpandHint,
@@ -44,6 +45,11 @@ export interface CodeCellOptions {
 	codeLineNumbers?: Array<number | null>;
 }
 
+/** The concrete theme implements a brand-tinted language icon; the contract does not declare it. */
+function hasStyledLangIcon(theme: Theme): theme is Theme & { langIconStyled(lang: string): string } {
+	return "langIconStyled" in theme && typeof theme.langIconStyled === "function";
+}
+
 function getState(status?: CodeCellOptions["status"]): State | undefined {
 	if (!status) return undefined;
 	if (status === "complete") return "success";
@@ -57,7 +63,9 @@ function formatHeader(options: CodeCellOptions, theme: Theme): { title: string; 
 	const { index, total, title, status, spinnerFrame, duration, language, showLanguage } = options;
 	const parts: string[] = [];
 	if (showLanguage && language) {
-		const langIcon = theme.getLangIconStyled(language);
+		const langIcon = hasStyledLangIcon(theme)
+			? theme.langIconStyled(language)
+			: theme.fg("muted", theme.symbols.langIcon(language));
 		if (langIcon) parts.push(langIcon);
 	}
 	if (status) {
@@ -93,7 +101,7 @@ function formatHeader(options: CodeCellOptions, theme: Theme): { title: string; 
 		metaParts.push(theme.fg("dim", `(${formatDuration(duration)})`));
 	}
 	if (metaParts.length === 0) return { title: headerTitle };
-	return { title: headerTitle, meta: metaParts.join(theme.fg("dim", theme.sep.dot)) };
+	return { title: headerTitle, meta: metaParts.join(theme.fg("dim", theme.symbols.symbol("sep.dot"))) };
 }
 
 /**
@@ -133,7 +141,7 @@ export function renderCodeCell(options: CodeCellOptions, theme: Theme): string[]
 	const tail = options.codeTail === true && !expanded && hiddenCodeLines > 0;
 	const startIndex = tail ? rawCodeLines.length - maxCodeLines : 0;
 	const visibleCode = rawCodeLines.slice(startIndex, startIndex + maxCodeLines).join("\n");
-	const codeLines = highlightCode(visibleCode, language);
+	const codeLines = highlightCode(visibleCode, language, theme);
 
 	let visibleLineNumbers: Array<number | null> | undefined;
 	let lineNumberWidth = 0;
@@ -230,10 +238,10 @@ export function renderMarkdownCell(options: MarkdownCellOptions, theme: Theme): 
 	const { title, meta } = formatHeader(codeOptions, theme);
 	const state = getState(options.status);
 
-	// Markdown component manages its own wrapping at the same inner width as
-	// `renderOutputBlock`, so collapsed row caps are applied after final wrapping.
+	// Markdown rendering wraps at the same inner width as `renderOutputBlock`,
+	// so collapsed row caps are applied after final wrapping.
 	const innerWidth = Math.max(20, outputBlockContentWidth(width));
-	const allLines = content.trim() ? new Markdown(content, 0, 0, getMarkdownTheme()).render(innerWidth) : [];
+	const allLines = content.trim() ? renderMarkdown(content, innerWidth, { theme }) : [];
 	const maxContentLines = expanded ? allLines.length : Math.min(allLines.length, contentMaxLines);
 	const contentLines = allLines.slice(0, maxContentLines);
 	const hiddenContentLines = allLines.length - maxContentLines;

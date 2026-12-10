@@ -18,7 +18,7 @@ import { deriveModeSnapshot } from "@oh-my-pi/pi-coding-agent/modes/mode-state";
 import { AgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-session";
 import { AuthStorage } from "@oh-my-pi/pi-coding-agent/session/auth-storage";
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
-import * as theme from "@oh-my-pi/pi-tui/theme";
+import { initTheme } from "@oh-my-pi/pi-coding-agent/ui/theme/service";
 import { TempDir } from "@oh-my-pi/pi-utils";
 
 describe("mode switching", () => {
@@ -28,7 +28,7 @@ describe("mode switching", () => {
 	let mode: InteractiveMode;
 
 	beforeAll(async () => {
-		await theme.initTheme();
+		await initTheme();
 	});
 
 	beforeEach(async () => {

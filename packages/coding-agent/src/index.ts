@@ -83,6 +83,8 @@ export type {
 } from "./task/task-details";
 // Tools (detail types and utilities)
 export * from "./tools";
+// Both ./tools and ./sdk export these names; the fork's extended tool surface is canonical.
+export { BUILTIN_TOOLS, createTools, HIDDEN_TOOLS, type ToolSession } from "./tools";
 export * from "./tools/hashline-header-path";
 export * from "./utils/github";
 // Helpers and setting handles for extensions, so they need not import internal paths

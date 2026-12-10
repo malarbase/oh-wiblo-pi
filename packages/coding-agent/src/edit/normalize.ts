@@ -1,4 +1,4 @@
-import { padding } from "@oh-my-pi/pi-tui";
+import { padding } from "@oh-my-pi/pi-tui/utils";
 export type LineEnding = "\r\n" | "\n";
 
 /** Detect the first line-ending style. Defaults to LF. */

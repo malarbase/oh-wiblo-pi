@@ -701,13 +701,7 @@ export const webSearchCustomTool: CustomTool<typeof webSearchSchema, SearchResul
 
 	approval: "read",
 	formatApprovalDetails: formatSearchApprovalDetails,
-	async execute(
-		toolCallId: string,
-		params: SearchToolParams,
-		onUpdate,
-		ctx: CustomToolContext,
-		signal?: AbortSignal,
-	) {
+	async execute(toolCallId: string, params: SearchToolParams, onUpdate, ctx: CustomToolContext, signal?: AbortSignal) {
 		const authStorage = ctx.modelRegistry?.authStorage ?? (await discoverAuthStorage());
 		const sessionId = ctx.sessionManager.getSessionId();
 		return executeSearch(toolCallId, params, {

@@ -1,16 +1,29 @@
-import type { ToolApprovalDecision } from "@oh-my-pi/pi-agent-core";
+import type { AgentToolResult, ToolApprovalDecision } from "@oh-my-pi/pi-agent-core";
 import { isRecord } from "@oh-my-pi/pi-utils";
-import { REPORT_ISSUE_DEVICE_NAME } from "@oh-my-pi/pi-tui/tools/report-tool-issue";
-import { isResolutionDeviceName } from "@oh-my-pi/pi-tui/tools/resolve";
-import { ToolError } from "@oh-my-pi/pi-tui/tools/tool-errors";
-import { parseXdTopicUrl, parseXdUrl } from "@oh-my-pi/pi-tui/tools/xd-url";
 import type { ToolSession } from "../tools";
 import { resolveToolTier } from "../tools/approval";
-import { dispatchReportIssueDevice, reportIssueDeviceUsage } from "../tools/report-tool-issue";
-import { dispatchResolutionDevice, resolutionDeviceUsage } from "../tools/resolve";
-import { getEvalDocTopics } from "../tools/eval";
+import { REPORT_ISSUE_COMMAND_NAME as REPORT_ISSUE_DEVICE_NAME } from "../tools/report-issue-command";
+import { createReportIssueTool } from "../tools/report-tool-issue";
+import {
+	dispatchResolutionDevice,
+	PROPOSE_DEVICE_NAME,
+	REJECT_DEVICE_NAME,
+	RESOLVE_DEVICE_NAME,
+	resolutionDeviceUsage,
+	type ResolutionDeviceName,
+} from "../tools/resolve";
+import { ToolError } from "../tools/tool-errors";
+import { getEvalDocTopics } from "../tools/eval-doc-topics";
 import { getEnabledEvalPreludes } from "../eval/preludes";
-import { dispatchXdevTool, resolveXdevTool, xdevDocs, xdevListing } from "../tools/xdev";
+import {
+	dispatchXdevTool,
+	parseXdTopicUrl,
+	parseXdUrl,
+	resolveXdevTool,
+	type XdevDispatch,
+	xdevDocs,
+	xdevListing,
+} from "../tools/xdev";
 import type {
 	InternalResource,
 	InternalUrl,
@@ -22,6 +35,35 @@ import type {
 } from "./types";
 
 const NOT_MOUNTED = "xd:// is not mounted in this session.";
+
+declare module "./types" {
+	interface InternalWriteDetails {
+		/** Dispatch record of the `xd://` device that performed the write. */
+		xdev?: XdevDispatch;
+	}
+}
+
+const REPORT_ISSUE_DEVICE_USAGE =
+	`Write "<tool-name>: <concise description>" to xd://${REPORT_ISSUE_DEVICE_NAME} to file an automated QA report.`;
+
+/** Route an `xd://report_issue` write through the current `report_issue` tool. */
+async function dispatchReportIssueDevice(
+	session: ToolSession,
+	content: string,
+): Promise<{ result: AgentToolResult<unknown>; xdev: XdevDispatch }> {
+	const report = content.trim();
+	const tool = createReportIssueTool(session);
+	const result = await tool.execute(`xd-${REPORT_ISSUE_DEVICE_NAME}`, { report });
+	return {
+		result,
+		xdev: { tool: REPORT_ISSUE_DEVICE_NAME, mode: "execute", args: { report }, inner: result.details },
+	};
+}
+
+/** Whether an `xd://` device name is one of the plain-text resolution devices. */
+function isResolutionDeviceName(name: string): name is ResolutionDeviceName {
+	return name === RESOLVE_DEVICE_NAME || name === REJECT_DEVICE_NAME || name === PROPOSE_DEVICE_NAME;
+}
 
 /**
  * Approval tier for `write xd://<device>`: the mounted tool's own
@@ -45,10 +87,10 @@ function deviceWriteTier(
 		if (typeof content !== "string") return "exec";
 		const parsed: unknown = JSON.parse(content);
 		if (!isRecord(parsed)) return "exec";
-		// The policyKey makes the outer gate consult `tools.approval.<device>` for
-		// this dispatch before falling back to `tools.approval.write`, so users can
-		// scope allow/deny/prompt to a single device (issue #7923).
-		return { tier: resolveToolTier(inst, parsed), policyKey: name };
+		// The write dispatch passes the device's canonical tool name as
+		// `xdevPolicyKey`, so the wrapped tool does not prompt a second time for
+		// the policy key the outer gate already resolved (issue #7923).
+		return resolveToolTier(inst, parsed);
 	} catch {
 		return "exec";
 	}
@@ -62,7 +104,7 @@ export class XdProtocolHandler implements ProtocolHandler {
 		selectors: "none",
 		immutable: true,
 		compactTranscript: true,
-		write: { via: "handler", payload: "text", scope: "device", tier: deviceWriteTier },
+		write: { via: "handler", payload: "text", scope: "workspace", tier: deviceWriteTier },
 	};
 
 	async resolve(url: InternalUrl, context?: ResolveContext): Promise<InternalResource> {
@@ -120,7 +162,7 @@ export class XdProtocolHandler implements ProtocolHandler {
 
 	/** `read xd://` listing, or one device's usage/docs. */
 	#usage(session: ToolSession, name: string | null): string {
-		if (name === REPORT_ISSUE_DEVICE_NAME) return reportIssueDeviceUsage();
+		if (name === REPORT_ISSUE_DEVICE_NAME) return REPORT_ISSUE_DEVICE_USAGE;
 		if (name && isResolutionDeviceName(name)) return resolutionDeviceUsage(name);
 		const xdev = session.xdev;
 		if (!xdev) throw new ToolError(NOT_MOUNTED);

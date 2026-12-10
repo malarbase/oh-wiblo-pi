@@ -27,11 +27,12 @@ import { FrameEvent } from "puppeteer-core/lib/puppeteer/api/Frame.js";
 import { CdpFrame } from "puppeteer-core/lib/puppeteer/cdp/Frame.js";
 import { FrameManager } from "puppeteer-core/lib/puppeteer/cdp/FrameManager.js";
 import { MAIN_WORLD, PUPPETEER_WORLD } from "puppeteer-core/lib/puppeteer/cdp/IsolatedWorlds.js";
+import { type Logger } from "puppeteer-core/lib/puppeteer/common/Debug.js";
 import { EventEmitter } from "puppeteer-core/lib/puppeteer/common/EventEmitter.js";
 import { TimeoutSettings } from "puppeteer-core/lib/puppeteer/common/TimeoutSettings.js";
-import type { Logger } from "puppeteer-core";
 
 const ACQUIRE_TIMEOUT_MS = 40;
+
 const silentLogger: Logger = () => undefined;
 
 // A CDP session double whose every `send` rejects, modelling a navigation that

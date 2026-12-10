@@ -28,5 +28,8 @@ export const LIVE_VOICE_OPTIONS = [
 	{ value: "viola", label: "Viola" },
 ] as const;
 
+/** Voice ids accepted by `live.voice`. */
+export const LIVE_VOICE_VALUES = LIVE_VOICE_OPTIONS.map(({ value }) => value);
+
 /** Voice used when no live voice preference is configured. */
 export const DEFAULT_LIVE_VOICE = "sol";

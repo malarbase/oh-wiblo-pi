@@ -968,7 +968,15 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 		minimizer,
 		commands: options?.commands,
 	};
-	const sessionKey = buildSessionKey(shell, prefix, snapshotPath, sessionEnv, options?.sessionKey, minimizer, options?.commands);
+	const sessionKey = buildSessionKey(
+		shell,
+		prefix,
+		snapshotPath,
+		sessionEnv,
+		options?.sessionKey,
+		minimizer,
+		options?.commands,
+	);
 
 	// A persistent Shell runs one command at a time (the native session is a
 	// mutex-guarded queue and `abort()` kills every in-flight run on it). When
@@ -984,7 +992,15 @@ export async function executeBash(command: string, options?: BashExecutorOptions
 			options?.seedSessionKey === undefined
 				? undefined
 				: shellSessions.get(
-						buildSessionKey(shell, prefix, snapshotPath, sessionEnv, options.seedSessionKey, minimizer, options?.commands),
+						buildSessionKey(
+							shell,
+							prefix,
+							snapshotPath,
+							sessionEnv,
+							options.seedSessionKey,
+							minimizer,
+							options?.commands,
+						),
 					);
 		shellSession = seed?.fork() ?? new Shell(shellOptions);
 		shellSessions.set(sessionKey, shellSession);

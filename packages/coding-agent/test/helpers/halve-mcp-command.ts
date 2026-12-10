@@ -159,12 +159,12 @@ export function loginReturns(access = "fresh-access"): LoginSpy {
  */
 export function loginViaAuthUrl(exchange = false): URL[] {
 	const urls: URL[] = [];
-	vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(async function (
-		this: oauthFlow.MCPOAuthFlow,
-	) {
-		urls.push(new URL((await this.generateAuthUrl("state", CALLBACK)).url));
-		return exchange ? await this.exchangeToken("authorization-code", "state", CALLBACK) : freshTokens();
-	});
+	vi.spyOn(oauthFlow.MCPOAuthFlow.prototype, "login").mockImplementation(
+		async function (this: oauthFlow.MCPOAuthFlow) {
+			urls.push(new URL((await this.generateAuthUrl("state", CALLBACK)).url));
+			return exchange ? await this.exchangeToken("authorization-code", "state", CALLBACK) : freshTokens();
+		},
+	);
 	return urls;
 }
 

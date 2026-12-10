@@ -173,7 +173,7 @@ it("stores the effort hint clamped to task.maxEffort at the spawn", async () => 
 	}
 }, 30_000);
 
-it.each(REVIVES)(
+it.each([...REVIVES])(
 	"holds a live effort change to task.maxEffort %s",
 	async when => {
 		const run = await spawnSubagent("Hinted", "hi");
@@ -193,7 +193,7 @@ it.each(REVIVES)(
 	30_000,
 );
 
-it.each(REVIVES)(
+it.each([...REVIVES])(
 	"holds a retry fallback's explicit level to task.maxEffort (%s)",
 	async when => {
 		const run = await spawnSubagent("Hinted", "hi", {

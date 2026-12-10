@@ -68,7 +68,14 @@ describe("config CLI schema coverage", () => {
 		const previousConfigFiles = process.env.PI_CONFIG_FILES;
 		process.env.PI_CONFIG_FILES = overlayPath;
 		try {
-			expect(await runConfigJson({ action: "set", key: "compaction.enabled", value: "true", flags: {} })).toEqual({
+			expect(
+				await runConfigJson<{ key: string; value: boolean; overriddenBy: string }>({
+					action: "set",
+					key: "compaction.enabled",
+					value: "true",
+					flags: {},
+				}),
+			).toEqual({
 				key: "compaction.enabled",
 				value: true,
 				overriddenBy: "overlay",
