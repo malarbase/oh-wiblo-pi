@@ -6,7 +6,6 @@ globs:
   - "packages/coding-agent/src/config/settings-schema.ts"
   - "packages/coding-agent/src/modes/components/status-line/presets.ts"
   - "packages/coding-agent/src/modes/components/status-line/segments.ts"
-  - "packages/coding-agent/src/modes/components/status-line-segment-editor.ts"
   - "packages/coding-agent/src/modes/components/settings-selector.ts"
   - "packages/coding-agent/src/modes/components/theme/theme.ts"
   - "packages/tui/src/components/settings-list.ts"

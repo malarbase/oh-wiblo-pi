@@ -32,9 +32,11 @@ export default function (pi: ExtensionAPI) {
 			}
 		}
 
-		// Reminder 2: Fork Features table — fires when any committed src change is not
-		// mentioned in the table. Checks committed state so it doesn't fire on
-		// in-progress edits or when the table was already updated in a prior commit.
+		// Reminder 2: Fork Features table — fires when an older committed src change is
+		// missing from the table, or the table's Total disagrees with the commit count.
+		// The newest commit renders as `pending` (its hash does not exist until after it
+		// lands), so HEAD is covered by the Total comparison, never by a literal hash.
+		// Checks committed state so it doesn't fire on in-progress edits.
 		const logResult = await pi.exec(
 			"git",
 			["log", "--format=%h", "-n", "20", UPSTREAM_RANGE, "--", ...SRC_PATHS],
@@ -45,8 +47,14 @@ export default function (pi: ExtensionAPI) {
 			if (srcCommits.length > 0) {
 				const catResult = await pi.exec("cat", [FORK_DOC_PATH], { cwd: ctx.cwd });
 				const tableContent = catResult.code === 0 ? catResult.stdout : "";
-				const undocumented = srcCommits.filter(hash => hash && !tableContent.includes(hash));
-				if (undocumented.length > 0) {
+				const headResult = await pi.exec("git", ["rev-parse", "--short", "HEAD"], { cwd: ctx.cwd });
+				const headHash = headResult.code === 0 ? headResult.stdout.trim() : "";
+				const countResult = await pi.exec("git", ["rev-list", "--count", UPSTREAM_RANGE], { cwd: ctx.cwd });
+				const commitCount = countResult.code === 0 ? countResult.stdout.trim() : "";
+				const totalMatch = tableContent.match(/Total:\s*(\d+)\s+fork commits/);
+				const totalStale = totalMatch !== null && commitCount !== "" && totalMatch[1] !== commitCount;
+				const undocumented = srcCommits.filter(hash => hash && hash !== headHash && !tableContent.includes(hash));
+				if (undocumented.length > 0 || totalStale) {
 					reminders.push(
 						`**Fork Features table not updated.** The table in \`${FORK_DOC_PATH} § Fork Features\` ` +
 							`is generated from git history; refresh it with: ` +
