@@ -48,7 +48,7 @@ Update this section after each successful rebase.
 > fork/main is a linear stack of fork commits on top of `upstream/main`. The table below is **generated** from git history by `forklift render` — do not edit it by hand; run the command instead.
 
 <!-- GENERATED:fork-commits:start -->
-Total: 130 fork commits on top of `upstream/main..main`.
+Total: 132 fork commits on top of `upstream/main..main`.
 
 | Commit | Feature | Owned Files | Status |
 |--------|---------|------------|--------|
@@ -181,7 +181,9 @@ Total: 130 fork commits on top of `upstream/main..main`.
 | `4922ad4584` | style(owp): rustfmt the shell re-export block | `crates/pi-shell/src/lib.rs` | code |
 | `e87b860b00` | chore(forklift): backfill feature semantics and align plan-review test | `.forklift/registry.yaml`, `.omp/rules/owp-feature-registry.md`, `.omp/skills/forklift-doctor/SKILL.md`, `.omp/skills/forklift-init/SKILL.md`, `.omp/skills/forklift-maintain/SKILL.md`, … (4 more) | chore |
 | `18fd6c6b96` | chore(owp): adopt upstream rebuilt TUI after sync | `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `crates/pi-natives/src/summary.rs`, `crates/shell/src/bash/vm/proc.rs`, … (120 more) | chore |
-| `pending` | chore(owp): complete upstream TUI migration and repair runtime seams | — | chore |
+| `caba8e8ef9` | chore(owp): complete upstream TUI migration and repair runtime seams | `.cargo/config.toml`, `.forklift/registry.yaml`, `.omp/skills/sync-upstream/SKILL.md`, `AGENT.md`, `crates/shell/tests/host_commands.rs`, … (48 more) | chore |
+| `913b7a31b1` | fix(checklist): accept the pending newest row in the Fork Features check | `.omp/extensions/feature-checklist.ts`, `.omp/rules/owp-feature-registry.md` | code |
+| `pending` | chore(owp): rebaseline the fork commit count to 132 | — | chore |
 
 > **Note:** Generated from `git log upstream/main..main`. A row whose commit is still `pending` is the newest commit in the range — its hash and its file list are unknown until that commit lands, `forklift render` resolves it on the next render. Commit hashes change on every rebase — refresh this table by running `forklift render`, never by hand.
 <!-- GENERATED:fork-commits:end -->
