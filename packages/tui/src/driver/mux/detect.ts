@@ -11,7 +11,7 @@
 export type Env = Readonly<Record<string, string | undefined>>;
 
 /** Every multiplexer (or pane host) the driver recognizes. */
-export type MultiplexerId = "herdr" | "tmux" | "screen" | "zellij" | "cmux" | "wmux" | "orca";
+export type MultiplexerId = "herdr" | "tmux" | "screen" | "zellij" | "cmux" | "wmux" | "orca" | "yakuake";
 
 const SESSION_MARKERS: Record<MultiplexerId, (env: Env) => boolean> = {
 	// HERDR_ENV=1 or a pane/tab/workspace id (they survive launchers that drop HERDR_ENV);
@@ -26,10 +26,12 @@ const SESSION_MARKERS: Record<MultiplexerId, (env: Env) => boolean> = {
 	wmux: env => env.WMUX === "1" || Boolean(env.WMUX_SURFACE_ID),
 	// Orca terminals expose paired, nonempty pane/worktree ids.
 	orca: env => Boolean(env.ORCA_PANE_KEY?.trim() && env.ORCA_WORKTREE_ID?.trim()),
+	// Konsole-family terminals inject their D-Bus identity; Yakuake is the app-wide service.
+	yakuake: env => Boolean(env.KONSOLE_DBUS_SERVICE?.startsWith("org.kde.yakuake")),
 };
 
 /** Session-marker precedence when several layers are present (the first match is the layer we talk to). */
-const PRECEDENCE: readonly MultiplexerId[] = ["herdr", "tmux", "screen", "zellij", "cmux", "wmux"];
+const PRECEDENCE: readonly MultiplexerId[] = ["herdr", "tmux", "screen", "zellij", "cmux", "wmux", "yakuake"];
 
 /**
  * Whether `env` carries a session marker of `id`. `TERM` never counts: it is a
@@ -61,11 +63,12 @@ export function classifyMultiplexer(env: Env): MultiplexerId | null {
 
 /**
  * Whether the classified multiplexer owns the screen grid (no scrollback
- * rebuild, anchored resize, skipped probes). Orca keeps the direct-terminal path.
+ * rebuild, anchored resize, skipped probes). Terminal hosts that only place
+ * launches (Orca, Yakuake) keep the direct-terminal path.
  */
 export function insideMultiplexer(env: Env): boolean {
 	const id = classifyMultiplexer(env);
-	return id !== null && id !== "orca";
+	return id !== null && id !== "orca" && id !== "yakuake";
 }
 
 /** Whether this is a remote session (the terminal is on the other side of an SSH hop). */

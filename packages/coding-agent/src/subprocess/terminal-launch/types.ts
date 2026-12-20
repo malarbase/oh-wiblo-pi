@@ -137,6 +137,8 @@ export interface TerminalLaunchBackendContext {
 	environment: NodeJS.ProcessEnv;
 	platform: NodeJS.Platform;
 	runCli: TerminalLaunchCliRunner;
+	/** Waits before a provider writes into a terminal whose shell may not be ready yet. */
+	delay: (milliseconds: number) => Promise<void>;
 }
 
 /** Backend that executes the requests its provider's capability entry allows. */
@@ -173,4 +175,5 @@ export interface TerminalLaunchDependencies {
 	environment?: () => NodeJS.ProcessEnv;
 	platform?: NodeJS.Platform;
 	runCli?: TerminalLaunchCliRunner;
+	delay?: (milliseconds: number) => Promise<void>;
 }
