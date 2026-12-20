@@ -95,6 +95,9 @@ harness:
 
     1. Ensure `.forklift/registry.yaml` is updated under `owned_symbols`.
     2. Run `forklift render` to update the sync-upstream `SKILL.md`.
+  watch:
+    enabled: true
+    notify_command: 'notify-send -u normal -a forklift "owp upstream" "{status}: {sha} {branch}" || printf "%s\n" "owp upstream {status}: {sha} {branch}" | systemd-cat -t forklift-watch-owp'
 
 features:
   - name: "Settings layering (project/global scope + revert)"

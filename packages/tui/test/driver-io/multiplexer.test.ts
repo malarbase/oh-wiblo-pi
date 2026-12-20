@@ -35,6 +35,9 @@ describe("hasMultiplexerSession", () => {
 		["orca", { ORCA_PANE_KEY: ORCA.ORCA_PANE_KEY }, false],
 		["orca", { ...ORCA, ORCA_WORKTREE_ID: " " }, false],
 		["orca", { TERM_PROGRAM: "orca" }, false],
+		["yakuake", { KONSOLE_DBUS_SERVICE: "org.kde.yakuake" }, true],
+		["yakuake", { KONSOLE_DBUS_SERVICE: "org.kde.konsole-123" }, false],
+		["yakuake", {}, false],
 	])("%s %j → %s", (id, env, expected) => {
 		expect(hasMultiplexerSession(id, env)).toBe(expected);
 	});
@@ -58,6 +61,8 @@ describe("classifyMultiplexer / insideMultiplexer", () => {
 		[{ TERM_PROGRAM: "orca" }, null, false],
 		[{ ORCA_WORKTREE_ID: ORCA.ORCA_WORKTREE_ID }, null, false],
 		[{ WMUX: "0" }, null, false],
+		[{ KONSOLE_DBUS_SERVICE: "org.kde.yakuake" }, "yakuake", false],
+		[{ KONSOLE_DBUS_SERVICE: "org.kde.yakuake", TMUX: "s" }, "tmux", true],
 		[{}, null, false],
 	])("%j → %s (inside: %s)", (env, id, inside) => {
 		expect(classifyMultiplexer(env)).toBe(id);

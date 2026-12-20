@@ -45,9 +45,10 @@ export function createTerminalLauncher(dependencies: TerminalLaunchDependencies 
 	const runCli = dependencies.runCli ?? processCli;
 	const environment = dependencies.environment ?? (() => process.env);
 	const platform = dependencies.platform ?? process.platform;
+	const delay = dependencies.delay ?? Bun.sleep;
 	return async (request: TerminalLaunchRequest): Promise<TerminalLaunchResult> => {
 		validateRequest(request);
-		return launchWith(request.multiplexer, request, { environment: environment(), platform, runCli });
+		return launchWith(request.multiplexer, request, { environment: environment(), platform, runCli, delay });
 	};
 }
 
