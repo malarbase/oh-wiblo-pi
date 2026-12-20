@@ -36,6 +36,9 @@ describe("hasMultiplexerSession", () => {
 		["orca", { ...ORCA, ORCA_WORKTREE_ID: " " }, false],
 		["orca", { TERM_PROGRAM: "orca" }, false],
 		["yakuake", { KONSOLE_DBUS_SERVICE: "org.kde.yakuake" }, true],
+		["yakuake", { FLATPAK_ID: "org.kde.yakuake" }, true],
+		["yakuake", { KONSOLE_DBUS_SERVICE: ":1.66" }, false],
+		["yakuake", { KONSOLE_DBUS_SERVICE: ":1.66", FLATPAK_ID: "org.kde.yakuake" }, true],
 		["yakuake", { KONSOLE_DBUS_SERVICE: "org.kde.konsole-123" }, false],
 		["yakuake", {}, false],
 	])("%s %j → %s", (id, env, expected) => {
@@ -62,6 +65,7 @@ describe("classifyMultiplexer / insideMultiplexer", () => {
 		[{ ORCA_WORKTREE_ID: ORCA.ORCA_WORKTREE_ID }, null, false],
 		[{ WMUX: "0" }, null, false],
 		[{ KONSOLE_DBUS_SERVICE: "org.kde.yakuake" }, "yakuake", false],
+		[{ KONSOLE_DBUS_SERVICE: ":1.66", FLATPAK_ID: "org.kde.yakuake" }, "yakuake", false],
 		[{ KONSOLE_DBUS_SERVICE: "org.kde.yakuake", TMUX: "s" }, "tmux", true],
 		[{}, null, false],
 	])("%j → %s (inside: %s)", (env, id, inside) => {

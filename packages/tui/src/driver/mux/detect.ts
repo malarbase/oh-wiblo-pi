@@ -26,8 +26,11 @@ const SESSION_MARKERS: Record<MultiplexerId, (env: Env) => boolean> = {
 	wmux: env => env.WMUX === "1" || Boolean(env.WMUX_SURFACE_ID),
 	// Orca terminals expose paired, nonempty pane/worktree ids.
 	orca: env => Boolean(env.ORCA_PANE_KEY?.trim() && env.ORCA_WORKTREE_ID?.trim()),
-	// Konsole-family terminals inject their D-Bus identity; Yakuake is the app-wide service.
-	yakuake: env => Boolean(env.KONSOLE_DBUS_SERVICE?.startsWith("org.kde.yakuake")),
+	// Konsole-family terminals inject their D-Bus identity. Native Yakuake exposes the
+	// app-wide service name; Flatpak Yakuake is behind xdg-dbus-proxy, so the injected
+	// service is a per-boot unique name (`:1.66`) and FLATPAK_ID is the stable marker.
+	yakuake: env =>
+		env.FLATPAK_ID === "org.kde.yakuake" || Boolean(env.KONSOLE_DBUS_SERVICE?.startsWith("org.kde.yakuake")),
 };
 
 /** Session-marker precedence when several layers are present (the first match is the layer we talk to). */
