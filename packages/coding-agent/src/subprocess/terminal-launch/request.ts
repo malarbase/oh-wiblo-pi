@@ -5,13 +5,17 @@ import {
 	type MultiplexerId,
 } from "@oh-my-pi/pi-tui/driver/mux/detect";
 import { terminalLaunchCapabilities } from "./providers";
+import { processCli } from "./shared";
 import type {
+	TerminalLaunchCliResult,
+	TerminalLaunchCliRunner,
 	TerminalLaunchMultiplexer,
 	TerminalLaunchPlacement,
 	TerminalLaunchPlacementInfo,
 	TerminalLaunchRequest,
 } from "./types";
 import { validateRequest } from "./validate";
+import { YAKUAKE_DBUS_SERVICE } from "./yakuake";
 
 function isSupportedMultiplexer(multiplexer: MultiplexerId): multiplexer is TerminalLaunchMultiplexer {
 	return terminalLaunchCapabilities[multiplexer].supported;
@@ -36,6 +40,54 @@ export function detectTerminalLaunchMultiplexer(
 	classified: MultiplexerId | null = classifyMultiplexer(env),
 ): MultiplexerId | null {
 	return classified ?? (isHerdrDesktopTerminal(env) ? "herdr" : null);
+}
+
+/** The quoted string value of a busctl reply (`s ":1.66"`). */
+function parseBusctlString(stdout: string): string | undefined {
+	const match = /^s "(.*)"\s*$/u.exec(stdout.trim());
+	return match?.[1];
+}
+
+/** Whether `service` is the bus name that currently owns Yakuake's D-Bus interface. */
+async function isYakuakeBusService(service: string, cwd: string, runCli: TerminalLaunchCliRunner): Promise<boolean> {
+	let result: TerminalLaunchCliResult;
+	try {
+		result = await runCli(
+			[
+				"busctl",
+				"--user",
+				"call",
+				"org.freedesktop.DBus",
+				"/org/freedesktop/DBus",
+				"org.freedesktop.DBus",
+				"GetNameOwner",
+				"s",
+				YAKUAKE_DBUS_SERVICE,
+			],
+			cwd,
+		);
+	} catch {
+		return false;
+	}
+	if (result.exitCode !== 0) return false;
+	return parseBusctlString(result.stdout) === service;
+}
+
+/**
+ * The multiplexer (or terminal host) that places terminal launches from `env`: the classified one
+ * (pass it when already known), else Herdr in a Herdr desktop terminal, else Yakuake when the bus
+ * name owning this terminal's Konsole session is the one Yakuake owns. Flatpak Yakuake runs behind
+ * xdg-dbus-proxy, so its KONSOLE_DBUS_SERVICE is a per-boot unique name that env alone cannot name.
+ */
+export async function resolveTerminalLaunchMultiplexer(
+	env: Env,
+	classified: MultiplexerId | null = classifyMultiplexer(env),
+	runCli: TerminalLaunchCliRunner = processCli,
+): Promise<MultiplexerId | null> {
+	const detected = detectTerminalLaunchMultiplexer(env, classified);
+	if (detected !== null) return detected;
+	if (!env.KONSOLE_DBUS_SERVICE || !env.KONSOLE_DBUS_SESSION) return null;
+	return (await isYakuakeBusService(env.KONSOLE_DBUS_SERVICE, env.PWD ?? process.cwd(), runCli)) ? "yakuake" : null;
 }
 
 /** Resolve the provider's support and user-facing placement metadata. */

@@ -123,9 +123,9 @@ import { cfgShareRedactSecrets, cfgShareServerUrl, cfgShareStore } from "../../c
 import { flagConsumesValue, restartArgv } from "../../cli/flag-tables";
 import {
 	createDefaultTerminalLaunchRequest,
-	detectTerminalLaunchMultiplexer,
 	getTerminalLaunchPlacement,
 	launchTerminal,
+	resolveTerminalLaunchMultiplexer,
 	TerminalLaunchError,
 	type TerminalLaunchRequest,
 	type TerminalLaunchResult,
@@ -168,6 +168,7 @@ function formatCreditValue(value: number): string {
 
 interface ForkTerminalDependencies {
 	classifyMultiplexer: (env: NodeJS.ProcessEnv) => MultiplexerId | null;
+	resolveTerminalLaunchMultiplexer: typeof resolveTerminalLaunchMultiplexer;
 	environment: () => NodeJS.ProcessEnv;
 	launchTerminal: (request: TerminalLaunchRequest) => Promise<TerminalLaunchResult>;
 	resolveCliEntryCmd: typeof resolveCliEntryCmd;
@@ -232,6 +233,7 @@ export class CommandController {
 	) {
 		this.#forkTerminalDependencies = {
 			classifyMultiplexer,
+			resolveTerminalLaunchMultiplexer,
 			environment: () => process.env,
 			launchTerminal,
 			resolveCliEntryCmd,
@@ -1573,7 +1575,7 @@ export class CommandController {
 			if (refusal !== undefined) this.ctx.showError(`Tern could not open the fork: ${refusal}`);
 			return;
 		}
-		const multiplexer = detectTerminalLaunchMultiplexer(environment, classified);
+		const multiplexer = await dependencies.resolveTerminalLaunchMultiplexer(environment, classified);
 		const placementInfo = getTerminalLaunchPlacement(multiplexer, placement);
 		if ("error" in placementInfo) {
 			this.ctx.showError(placementInfo.error);

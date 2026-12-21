@@ -1,15 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import {
 	createTerminalLauncher,
+	resolveTerminalLaunchMultiplexer,
 	type TerminalLaunchCliRunner,
 	type TerminalLaunchRequest,
 } from "../src/subprocess/terminal-launch";
 import { quotePosixArgv } from "../src/utils/shell-quote";
 
 const YAKUAKE = {
-	KONSOLE_DBUS_SERVICE: "org.kde.yakuake",
-	KONSOLE_DBUS_SESSION: "/Sessions/7",
-	KONSOLE_DBUS_WINDOW: "/Windows/7",
+	KONSOLE_DBUS_SERVICE: ":1.66",
+	KONSOLE_DBUS_SESSION: "/Sessions/42",
+	KONSOLE_DBUS_WINDOW: "/Windows/42",
 };
 const COMMAND = ["env", "A=1", "omp", "--fork", "/tmp/s.json"] as const;
 const CWD = "/tmp/work dir";
@@ -99,5 +100,65 @@ describe("Yakuake launch provider", () => {
 		const { calls, launch } = harness(YAKUAKE, [{ stdout: "i 7" }, { exitCode: 1 }]);
 		await expect(launch(PANE)).rejects.toThrow("yakuake splitTerminalLeftRight failed (exit 1).");
 		expect(calls).toHaveLength(2);
+	});
+});
+
+describe("resolveTerminalLaunchMultiplexer", () => {
+	const nameOwnerCall = [
+		"busctl",
+		"--user",
+		"call",
+		"org.freedesktop.DBus",
+		"/org/freedesktop/DBus",
+		"org.freedesktop.DBus",
+		"GetNameOwner",
+		"s",
+		"org.kde.yakuake",
+	];
+	const runCliFor = (stdout: string, exitCode = 0) => {
+		const calls: CliCall[] = [];
+		const runCli: TerminalLaunchCliRunner = async (argv, cwd) => {
+			calls.push({ argv, cwd });
+			return { stdout, exitCode };
+		};
+		return { calls, runCli };
+	};
+
+	it("resolves Flatpak Yakuake by the bus name owning org.kde.yakuake", async () => {
+		const { calls, runCli } = runCliFor('s ":1.66"\n');
+		const env = { ...YAKUAKE, TERM: "xterm-256color", PWD: "/tmp/work dir" };
+		await expect(resolveTerminalLaunchMultiplexer(env, null, runCli)).resolves.toBe("yakuake");
+		expect(calls).toEqual([{ argv: nameOwnerCall, cwd: "/tmp/work dir" }]);
+	});
+
+	it("does not classify a different Konsole-family bus name as Yakuake", async () => {
+		const { runCli } = runCliFor('s ":1.99"\n');
+		await expect(resolveTerminalLaunchMultiplexer({ ...YAKUAKE }, null, runCli)).resolves.toBeNull();
+	});
+
+	it("does not classify when the bus probe fails", async () => {
+		const { runCli } = runCliFor("", 1);
+		await expect(resolveTerminalLaunchMultiplexer({ ...YAKUAKE }, null, runCli)).resolves.toBeNull();
+	});
+
+	it("uses a native Yakuake marker without probing the bus", async () => {
+		const { calls, runCli } = runCliFor('s ":1.66"\n');
+		const env = { KONSOLE_DBUS_SERVICE: "org.kde.yakuake", KONSOLE_DBUS_SESSION: "/Sessions/7" };
+		await expect(resolveTerminalLaunchMultiplexer(env, undefined, runCli)).resolves.toBe("yakuake");
+		expect(calls).toHaveLength(0);
+	});
+
+	it("keeps a detected multiplexer ahead of the Yakuake probe", async () => {
+		const { calls, runCli } = runCliFor('s ":1.66"\n');
+		await expect(
+			resolveTerminalLaunchMultiplexer({ ...YAKUAKE, TMUX: "server,1,0" }, undefined, runCli),
+		).resolves.toBe("tmux");
+		expect(calls).toHaveLength(0);
+	});
+
+	it("does not probe outside a Konsole-family terminal", async () => {
+		const { calls, runCli } = runCliFor('s ":1.66"\n');
+		await expect(resolveTerminalLaunchMultiplexer({}, null, runCli)).resolves.toBeNull();
+		expect(calls).toHaveLength(0);
 	});
 });

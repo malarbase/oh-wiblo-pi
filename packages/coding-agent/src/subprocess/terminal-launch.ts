@@ -16,6 +16,7 @@ export {
 	createDefaultTerminalLaunchRequest,
 	detectTerminalLaunchMultiplexer,
 	getTerminalLaunchPlacement,
+	resolveTerminalLaunchMultiplexer,
 } from "./terminal-launch/request";
 
 /** Every supported provider's backend, keyed so a missing provider is a type error. */

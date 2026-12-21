@@ -27,6 +27,7 @@ const capabilities = {
 } as const satisfies SupportedMultiplexerCapabilities;
 
 const YAKUAKE_SERVICE = "org.kde.yakuake";
+export { YAKUAKE_SERVICE as YAKUAKE_DBUS_SERVICE };
 const YAKUAKE_SESSIONS_PATH = "/yakuake/sessions";
 const YAKUAKE_INTERFACE = "org.kde.yakuake";
 /** A new Yakuake tab/split starts its shell asynchronously and drops input sent before it is ready. */
@@ -63,7 +64,7 @@ const launchYakuake: TerminalLaunchBackend<"yakuake", typeof capabilities> = asy
 	request,
 	{ environment, runCli, delay },
 ) => {
-	if (!environment.KONSOLE_DBUS_SERVICE?.startsWith(YAKUAKE_SERVICE)) {
+	if (!environment.KONSOLE_DBUS_SERVICE || !environment.KONSOLE_DBUS_SESSION) {
 		throw launchError(request, "detect", "yakuake launch requires a Yakuake terminal.");
 	}
 
